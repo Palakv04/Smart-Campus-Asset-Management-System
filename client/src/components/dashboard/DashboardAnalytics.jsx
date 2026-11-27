@@ -56,7 +56,7 @@ export default function DashboardAnalytics() {
     <section aria-label="Asset Analytics">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg items-stretch">
         {/* Chart 1: Donut Chart - Asset Distribution by Status */}
-        <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm hover:shadow-md transition-shadow duration-state-change ease-state-change flex flex-col justify-between gap-4">
+        <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant/90 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between gap-4">
           <header className="flex items-center justify-between gap-2">
             <div>
               <h3 className="font-title text-title-lg text-light-on-surface">
@@ -66,9 +66,11 @@ export default function DashboardAnalytics() {
                 1,250 total tracked campus assets
               </p>
             </div>
-            <span className="material-symbols-outlined text-[20px] text-light-outline" aria-hidden="true">
-              donut_large
-            </span>
+            <div className="w-9 h-9 rounded-lg bg-success-container/70 text-on-success-container flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                donut_large
+              </span>
+            </div>
           </header>
 
           <div className="flex items-center justify-center py-2">
@@ -127,7 +129,7 @@ export default function DashboardAnalytics() {
         </article>
 
         {/* Chart 2: Bar Chart - Assets by Department */}
-        <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm hover:shadow-md transition-shadow duration-state-change ease-state-change flex flex-col justify-between gap-4">
+        <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant/90 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between gap-4">
           <header className="flex items-center justify-between gap-2">
             <div>
               <h3 className="font-title text-title-lg text-light-on-surface">
@@ -137,9 +139,11 @@ export default function DashboardAnalytics() {
                 Distribution across academic blocks
               </p>
             </div>
-            <span className="material-symbols-outlined text-[20px] text-light-outline" aria-hidden="true">
-              bar_chart
-            </span>
+            <div className="w-9 h-9 rounded-lg bg-light-primary-container/70 text-light-on-primary-container flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                bar_chart
+              </span>
+            </div>
           </header>
 
           <div className="flex-1 flex flex-col justify-end pt-2 h-44 min-h-[176px]">
@@ -187,7 +191,7 @@ export default function DashboardAnalytics() {
         </article>
 
         {/* Chart 3: Area/Line Chart - Monthly Maintenance Expenditure */}
-        <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm hover:shadow-md transition-shadow duration-state-change ease-state-change flex flex-col justify-between gap-4">
+        <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant/90 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between gap-4">
           <header className="flex items-center justify-between gap-2">
             <div>
               <h3 className="font-title text-title-lg text-light-on-surface">
@@ -197,9 +201,11 @@ export default function DashboardAnalytics() {
                 Monthly spend (Jun – Nov 2026)
               </p>
             </div>
-            <span className="material-symbols-outlined text-[20px] text-light-outline" aria-hidden="true">
-              show_chart
-            </span>
+            <div className="w-9 h-9 rounded-lg bg-info-container/70 text-on-info-container flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                show_chart
+              </span>
+            </div>
           </header>
 
           <div className="flex-1 flex flex-col justify-end pt-2 h-44 min-h-[176px]">

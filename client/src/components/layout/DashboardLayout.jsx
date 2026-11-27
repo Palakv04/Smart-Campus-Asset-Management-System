@@ -28,7 +28,7 @@ export default function DashboardLayout() {
   const isCompactGap = pathname === '/ai-assistant';
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-light-background text-light-on-background font-body antialiased">
+    <div className="min-h-screen flex flex-col lg:flex-row campus-grid-bg text-light-on-background font-body antialiased">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">

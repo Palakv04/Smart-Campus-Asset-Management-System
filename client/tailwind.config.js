@@ -122,9 +122,9 @@ export default {
         'page-margin': '24px',
       },
       fontFamily: {
-        display: ['"Inter"', 'sans-serif'],
-        headline: ['"Inter"', 'sans-serif'],
-        title: ['"Inter"', 'sans-serif'],
+        display: ['"Plus Jakarta Sans"', '"Inter"', 'sans-serif'],
+        headline: ['"Plus Jakarta Sans"', '"Inter"', 'sans-serif'],
+        title: ['"Plus Jakarta Sans"', '"Inter"', 'sans-serif'],
         body: ['"Inter"', 'sans-serif'],
         label: ['"Inter"', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'monospace'],

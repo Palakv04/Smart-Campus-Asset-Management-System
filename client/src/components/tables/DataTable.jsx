@@ -34,9 +34,9 @@ export default function DataTable({
   }
 
   return (
-    <div className="w-full overflow-x-auto rounded border border-light-outline-variant">
+    <div className="w-full overflow-x-auto rounded-xl border border-light-outline-variant/90 bg-light-surface-container-lowest">
       <table className={`w-full ${minWidthClass} text-left border-collapse`}>
-        <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
+        <thead className="bg-light-surface-container-low/90 border-b border-light-outline-variant">
           <tr>
             {columns.map((col) => (
               <th

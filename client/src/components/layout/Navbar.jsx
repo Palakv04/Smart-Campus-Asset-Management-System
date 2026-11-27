@@ -23,6 +23,7 @@ export default function Navbar({ onOpenSidebar, avatarSrc }) {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
   const dropdownRef = useRef(null);
+  const searchInputRef = useRef(null);
 
   const meta = PAGE_META[pathname] || PAGE_META['/'];
 
@@ -32,35 +33,48 @@ export default function Navbar({ onOpenSidebar, avatarSrc }) {
         setAlertsOpen(false);
       }
     };
-    const handleEsc = (e) => {
+    const handleKeyShortcuts = (e) => {
       if (e.key === 'Escape') setAlertsOpen(false);
+      if (
+        (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) ||
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
     };
     document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('keydown', handleEsc);
+    document.addEventListener('keydown', handleKeyShortcuts);
     return () => {
       document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('keydown', handleEsc);
+      document.removeEventListener('keydown', handleKeyShortcuts);
     };
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant px-4 sm:px-6 py-3.5">
+    <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-light-outline-variant/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)] px-4 sm:px-6 py-3.5">
       <div className="flex items-center justify-between gap-gutter-md">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onOpenSidebar}
             aria-label="Open navigation menu"
-            className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low shrink-0"
+            className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low shrink-0"
           >
             <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
               menu
             </span>
           </button>
           <div className="min-w-0">
-            <h1 className="font-headline text-headline-md text-light-on-surface truncate">
-              {meta.title}
-            </h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-headline text-headline-md text-light-on-surface truncate">
+                {meta.title}
+              </h1>
+              <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 font-label text-[11px] shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Live Sync
+              </span>
+            </div>
             <p className="font-body text-body-sm text-light-on-surface-variant hidden sm:block truncate">
               {meta.subtitle}
             </p>
@@ -69,10 +83,12 @@ export default function Navbar({ onOpenSidebar, avatarSrc }) {
 
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
           <SearchBar
+            inputRef={searchInputRef}
             value={globalSearch}
             onChange={setGlobalSearch}
             placeholder={meta.searchPlaceholder}
             ariaLabel={meta.searchAriaLabel || meta.searchPlaceholder}
+            shortcutHint="/"
             className="hidden md:block w-64 lg:w-72"
           />
 

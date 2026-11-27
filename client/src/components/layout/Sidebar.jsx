@@ -48,10 +48,10 @@ export default function Sidebar({ isOpen, onClose }) {
       >
         <div className="flex flex-col flex-1 overflow-y-auto">
           {/* Brand Header */}
-          <div className="px-5 py-5 border-b border-sidebar-border flex items-center justify-between gap-gutter-sm">
+          <div className="px-5 py-5 border-b border-sidebar-border bg-gradient-to-b from-blue-600/15 via-indigo-600/5 to-transparent flex items-center justify-between gap-gutter-sm">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded bg-sidebar-active text-on-sidebar-active flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-on-sidebar-active shadow-lg shadow-blue-600/30 ring-1 ring-white/15 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[21px]" aria-hidden="true">
                   school
                 </span>
               </div>
@@ -59,16 +59,19 @@ export default function Sidebar({ isOpen, onClose }) {
                 <p className="font-title text-title-md text-on-sidebar leading-tight truncate">
                   Smart Campus
                 </p>
-                <p className="font-label text-label-sm text-sidebar-muted truncate">
-                  Asset &amp; Notice System
-                </p>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  <p className="font-label text-[11px] text-sidebar-muted truncate">
+                    Command &amp; Assets
+                  </p>
+                </div>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close navigation menu"
-              className="lg:hidden p-1.5 rounded text-sidebar-muted hover:text-on-sidebar hover:bg-sidebar-hover shrink-0"
+              className="lg:hidden p-1.5 rounded-lg text-sidebar-muted hover:text-on-sidebar hover:bg-sidebar-hover shrink-0"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 close
@@ -91,13 +94,13 @@ export default function Sidebar({ isOpen, onClose }) {
                     if (window.innerWidth < 1024) onClose?.();
                   }}
                   className={({ isActive }) =>
-                    `flex items-center ${
+                    `group flex items-center ${
                       hasBadge ? 'justify-between gap-2' : 'gap-3'
                     } px-3 ${
                       isActive
-                        ? 'py-2.5 bg-sidebar-active text-on-sidebar-active'
-                        : 'py-2 text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar'
-                    } rounded transition-colors duration-state-change ease-state-change`
+                        ? 'py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-on-sidebar-active shadow-md shadow-blue-950/50 ring-1 ring-white/10'
+                        : 'py-2 text-sidebar-muted hover:bg-sidebar-hover/80 hover:text-on-sidebar hover:translate-x-0.5'
+                    } rounded-lg transition-all duration-state-change ease-state-change`
                   }
                 >
                   {({ isActive }) => (

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAppState } from '../../context/AppContext';
 import WelcomeBanner from '../../components/dashboard/WelcomeBanner';
+import CampusZonePulse from '../../components/dashboard/CampusZonePulse';
 import DashboardAnalytics from '../../components/dashboard/DashboardAnalytics';
 import AiAssistantWidget from '../../components/dashboard/AiAssistantWidget';
 import StatCard from '../../components/common/StatCard';
@@ -355,25 +356,34 @@ export default function SuperAdminDashboard() {
         </div>
       </section>
 
+      <CampusZonePulse />
+
       <DashboardAnalytics />
 
       {/* Maintenance Overview (Full Width) */}
       <section aria-label="Maintenance Overview">
-        <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm hover:shadow-md transition-shadow duration-state-change ease-state-change flex flex-col gap-4">
+        <article className="bg-light-surface-container-lowest border border-light-outline-variant/90 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 ease-out flex flex-col gap-4">
           <header className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-title text-title-lg text-light-on-surface">
-                Maintenance Overview
-              </h3>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                Recent service tickets and repair requests
-              </p>
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-warning-container/70 text-on-warning-container flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  build_circle
+                </span>
+              </div>
+              <div>
+                <h3 className="font-title text-title-lg text-light-on-surface">
+                  Maintenance Overview
+                </h3>
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  Recent service tickets and repair requests
+                </p>
+              </div>
             </div>
             <Link
               to="/maintenance"
-              className="inline-flex items-center gap-1 text-light-primary hover:underline whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-light-outline-variant text-light-primary hover:bg-light-primary-container/30 transition-colors whitespace-nowrap shrink-0"
             >
-              <span className="font-label text-label-lg">View All</span>
+              <span className="font-label text-label-md">View All</span>
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 arrow_forward
               </span>
@@ -400,48 +410,63 @@ export default function SuperAdminDashboard() {
         aria-label="Notice Board and AI Assistant"
         className="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-stretch"
       >
-        <article className="xl:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 shadow-sm hover:shadow-md transition-shadow duration-state-change ease-state-change flex flex-col justify-between gap-4">
+        <article className="xl:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant/90 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 ease-out flex flex-col justify-between gap-4">
           <div className="flex flex-col gap-4">
             <header className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="font-title text-title-lg text-light-on-surface">
-                  Notice Board Overview
-                </h3>
-                <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
-                  Published notices &amp; upcoming events
-                </p>
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-light-primary-container/70 text-light-on-primary-container flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    campaign
+                  </span>
+                </div>
+                <div>
+                  <h3 className="font-title text-title-lg text-light-on-surface">
+                    Notice Board Overview
+                  </h3>
+                  <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+                    Published notices &amp; upcoming events
+                  </p>
+                </div>
               </div>
               <Link
                 to="/notices"
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-light-outline-variant text-light-primary hover:bg-light-primary-container/30 transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-light-outline-variant text-light-primary hover:bg-light-primary-container/30 transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0"
               >
                 <span className="font-label text-label-md">View All</span>
               </Link>
             </header>
 
             <div className="flex flex-col gap-3">
-              {filteredNotices.map((notice) => (
-                <button
-                  key={notice.id}
-                  type="button"
-                  onClick={() => setSelectedNotice(notice)}
-                  className="text-left p-3.5 rounded bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary/40 transition-colors duration-state-change flex flex-col gap-2"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <h4 className="font-title text-title-sm text-light-on-surface">
-                      {notice.title}
-                    </h4>
-                    <StatusBadge label={notice.badge} tone={notice.badgeTone} />
-                  </div>
-                  <p className="font-body text-body-sm text-light-on-surface-variant">
-                    {notice.summary}
-                  </p>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-light-outline pt-1">
-                    <span className="font-label text-label-sm">Published: {notice.published}</span>
-                    <span className="font-label text-label-sm">Expires: {notice.expires}</span>
-                  </div>
-                </button>
-              ))}
+              {filteredNotices.map((notice) => {
+                const leftAccent =
+                  notice.badgeTone === 'error'
+                    ? 'border-l-red-500'
+                    : notice.badgeTone === 'warning'
+                    ? 'border-l-amber-500'
+                    : 'border-l-sky-500';
+                return (
+                  <button
+                    key={notice.id}
+                    type="button"
+                    onClick={() => setSelectedNotice(notice)}
+                    className={`text-left p-3.5 rounded-xl bg-light-surface-container-low/80 border border-light-outline-variant border-l-4 ${leftAccent} hover:border-light-primary/40 hover:bg-light-surface-container-lowest hover:shadow-sm transition-all duration-state-change flex flex-col gap-2`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="font-title text-title-sm text-light-on-surface">
+                        {notice.title}
+                      </h4>
+                      <StatusBadge label={notice.badge} tone={notice.badgeTone} />
+                    </div>
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      {notice.summary}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-light-outline pt-1">
+                      <span className="font-label text-label-sm">Published: {notice.published}</span>
+                      <span className="font-label text-label-sm">Expires: {notice.expires}</span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </article>
