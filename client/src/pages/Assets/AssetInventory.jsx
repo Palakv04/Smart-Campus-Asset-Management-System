@@ -28,7 +28,15 @@ const PAGE_SIZE = 6;
  * Asset Inventory page accurately recreated from asset_inventory.html.
  */
 export default function AssetInventory() {
-  const { globalSearch, assets, setAssets, logAssetEvent } = useAppState();
+  const {
+    globalSearch,
+    assets,
+    setAssets,
+    createAsset,
+    updateAsset,
+    deleteAsset,
+    logAssetEvent,
+  } = useAppState();
   const toast = useToast();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -53,8 +61,13 @@ export default function AssetInventory() {
 
   const nextAssetId = useMemo(() => {
     const maxNum = assets.reduce((max, a) => {
-      const n = Number(a.id.replace(/\D/g, '')) || 2000;
-      return Math.max(max, n);
+      const code = a.assetCode || a.id || '';
+      const match = String(code).match(/^AST-(\d+)$/i);
+      if (match) {
+        const n = parseInt(match[1], 10);
+        return Math.max(max, Number.isNaN(n) ? 2000 : n);
+      }
+      return max;
     }, 2041);
     return `AST-${maxNum + 1}`;
   }, [assets]);
@@ -124,86 +137,114 @@ export default function AssetInventory() {
     setCurrentPage(1);
   };
 
-  const handleSubmitForm = (data) => {
+  const handleSubmitForm = async (data) => {
     const icon = getCategoryIcon(data.category);
     if (editingAsset) {
-      setAssets((prev) =>
-        prev.map((a) =>
-          a.id === editingAsset.id
-            ? {
-                ...a,
-                ...data,
-                icon,
-                imageName: data.imageName === 'No image attached' ? a.imageName : data.imageName,
-              }
-            : a
-        )
-      );
+      try {
+        const targetId = editingAsset._id || editingAsset.id;
+        if (updateAsset) {
+          await updateAsset(targetId, data);
+        } else {
+          setAssets((prev) =>
+            prev.map((a) =>
+              a.id === editingAsset.id
+                ? {
+                    ...a,
+                    ...data,
+                    icon,
+                    imageName: data.imageName === 'No image attached' ? a.imageName : data.imageName,
+                  }
+                : a
+            )
+          );
+        }
 
-      if (editingAsset.status !== data.status && data.status === 'Retired') {
-        logAssetEvent({
-          assetId: editingAsset.id,
-          assetName: data.name,
-          type: 'Asset Retired',
-          description: `Asset marked Retired (${data.condition}).`,
-          prevValue: editingAsset.status,
-          newValue: 'Retired',
-          dept: data.dept,
-        });
-      } else if (editingAsset.dept !== data.dept || editingAsset.location !== data.location) {
-        logAssetEvent({
-          assetId: editingAsset.id,
-          assetName: data.name,
-          type: 'Asset Transferred',
-          description: `Moved to ${data.dept} (${data.location}).`,
-          prevValue: `${editingAsset.dept} (${editingAsset.location})`,
-          newValue: `${data.dept} (${data.location})`,
-          dept: data.dept,
-        });
-      } else {
-        logAssetEvent({
-          assetId: editingAsset.id,
-          assetName: data.name,
-          type: 'Asset Updated',
-          description: `Updated asset metadata (${data.condition}, ${data.status}).`,
-          prevValue: `${editingAsset.status} · ${editingAsset.condition}`,
-          newValue: `${data.status} · ${data.condition}`,
-          dept: data.dept,
-        });
+        if (editingAsset.status !== data.status && data.status === 'Retired') {
+          logAssetEvent({
+            assetId: editingAsset.id,
+            assetName: data.name,
+            type: 'Asset Retired',
+            description: `Asset marked Retired (${data.condition}).`,
+            prevValue: editingAsset.status,
+            newValue: 'Retired',
+            dept: data.dept,
+          });
+        } else if (editingAsset.dept !== data.dept || editingAsset.location !== data.location) {
+          logAssetEvent({
+            assetId: editingAsset.id,
+            assetName: data.name,
+            type: 'Asset Transferred',
+            description: `Moved to ${data.dept} (${data.location}).`,
+            prevValue: `${editingAsset.dept} (${editingAsset.location})`,
+            newValue: `${data.dept} (${data.location})`,
+            dept: data.dept,
+          });
+        } else {
+          logAssetEvent({
+            assetId: editingAsset.id,
+            assetName: data.name,
+            type: 'Asset Updated',
+            description: `Updated asset metadata (${data.condition}, ${data.status}).`,
+            prevValue: `${editingAsset.status} · ${editingAsset.condition}`,
+            newValue: `${data.status} · ${data.condition}`,
+            dept: data.dept,
+          });
+        }
+
+        toast.success(`Updated asset "${data.name}" (${editingAsset.id}).`);
+      } catch (err) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to update asset');
       }
-
-      toast.success(`Updated asset "${data.name}" (${editingAsset.id}).`);
     } else {
       const duplicateSerial = assets.some(
-        (a) => a.serial.toLowerCase() === data.serial.toLowerCase()
+        (a) => a.serial && a.serial.toLowerCase() === (data.serial || '').toLowerCase()
       );
       if (duplicateSerial) {
         toast.error(`Serial number ${data.serial} already exists in inventory.`);
         return;
       }
-      const newAsset = { ...data, icon };
-      setAssets((prev) => [newAsset, ...prev]);
-      logAssetEvent({
-        assetId: newAsset.id,
-        assetName: newAsset.name,
-        type: 'Asset Created',
-        description: `Registered ${newAsset.brand} ${newAsset.model} in ${newAsset.dept} (${newAsset.location}).`,
-        prevValue: '—',
-        newValue: `Registered (${newAsset.status})`,
-        dept: newAsset.dept,
-      });
-      setCurrentPage(1);
-      toast.success(`Registered "${newAsset.name}" (${newAsset.id}) in Asset Inventory.`);
+      try {
+        let created = null;
+        if (createAsset) {
+          created = await createAsset({ ...data, icon });
+        } else {
+          const newAsset = { ...data, icon };
+          setAssets((prev) => [newAsset, ...prev]);
+        }
+        logAssetEvent({
+          assetId: data.id,
+          assetName: data.name,
+          type: 'Asset Created',
+          description: `Registered ${data.brand} ${data.model} in ${data.dept} (${data.location}).`,
+          prevValue: '—',
+          newValue: `Registered (${data.status})`,
+          dept: data.dept,
+        });
+        setCurrentPage(1);
+        toast.success(`Registered "${data.name}" (${data.id}) in Asset Inventory.`);
+      } catch (err) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to create asset');
+      }
     }
     setFormOpen(false);
     setEditingAsset(null);
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    setAssets((prev) => prev.filter((a) => a.id !== deleteTarget.id));
-    if (detailsAsset?.id === deleteTarget.id) setDetailsAsset(null);
-    toast.success(`Removed "${deleteTarget.name}" (${deleteTarget.id}) from Asset Inventory.`);
+    try {
+      if (deleteAsset) {
+        await deleteAsset(deleteTarget._id || deleteTarget.id);
+      } else {
+        setAssets((prev) => prev.filter((a) => a.id !== deleteTarget.id));
+      }
+      if (detailsAsset?.id === deleteTarget.id || detailsAsset?._id === deleteTarget._id) {
+        setDetailsAsset(null);
+      }
+      toast.success(`Removed "${deleteTarget.name}" (${deleteTarget.id}) from Asset Inventory.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to delete asset');
+    }
     setDeleteTarget(null);
   };
 

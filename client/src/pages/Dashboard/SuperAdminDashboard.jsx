@@ -198,39 +198,274 @@ const RECENT_ASSETS = [
  */
 export default function SuperAdminDashboard() {
   const navigate = useNavigate();
-  const { globalSearch, setGlobalSearch } = useAppState();
+  const {
+    globalSearch,
+    setGlobalSearch,
+    assets,
+    assignments,
+    maintenanceRequests,
+    notices,
+    users,
+    currentUser,
+    unreadNotifications,
+  } = useAppState();
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [selectedNotice, setSelectedNotice] = useState(null);
   const [selectedAsset, setSelectedAsset] = useState(null);
 
+  const userRole = currentUser?.role || 'Student';
+  const isAdmin = userRole === 'Super Admin' || userRole === 'Department Admin';
+  const isFaculty = userRole === 'Faculty';
+
+  const dynamicKpis = useMemo(() => {
+    const totalAssets = assets.length;
+    const availableAssets = assets.filter((a) => a.status === 'Available').length;
+    const assignedAssets = assets.filter((a) => a.status === 'Assigned').length;
+    const maintenanceAssets = assets.filter(
+      (a) => a.status === 'Under Maintenance' || a.status === 'Maintenance'
+    ).length;
+    const damagedAssets = assets.filter(
+      (a) => a.condition === 'Needs Repair' || a.status === 'Damaged'
+    ).length;
+    const availPct = totalAssets > 0 ? ((availableAssets / totalAssets) * 100).toFixed(1) : '0';
+    const assignPct = totalAssets > 0 ? ((assignedAssets / totalAssets) * 100).toFixed(1) : '0';
+
+    if (isAdmin) {
+      return [
+        {
+          title: 'Total Assets',
+          value: totalAssets.toLocaleString(),
+          icon: 'inventory_2',
+          iconTone: 'primary',
+          metaText: 'Live inventory',
+          metaTone: 'success',
+          path: '/assets',
+        },
+        {
+          title: 'Available Assets',
+          value: availableAssets.toLocaleString(),
+          icon: 'check_circle',
+          iconTone: 'success',
+          metaText: `${availPct}% ready`,
+          metaTone: 'on-success',
+          path: '/assets',
+        },
+        {
+          title: 'Assigned Assets',
+          value: assignedAssets.toLocaleString(),
+          icon: 'assignment_turned_in',
+          iconTone: 'info',
+          metaText: `${assignPct}% active`,
+          metaTone: 'muted',
+          path: '/assignments',
+        },
+        {
+          title: 'Under Maintenance',
+          value: maintenanceAssets.toLocaleString(),
+          icon: 'build',
+          iconTone: 'warning',
+          metaText: `${maintenanceRequests.filter((m) => m.status !== 'Completed').length} open tickets`,
+          metaTone: 'on-warning',
+          path: '/maintenance',
+        },
+        {
+          title: 'Damaged Assets',
+          value: damagedAssets.toLocaleString(),
+          icon: 'report_problem',
+          iconTone: 'error',
+          metaText: `${totalAssets > 0 ? ((damagedAssets / totalAssets) * 100).toFixed(1) : 0}% total`,
+          metaTone: 'error',
+          path: '/assets',
+        },
+        {
+          title: 'Total Users',
+          value: users.length.toLocaleString(),
+          icon: 'groups',
+          iconTone: 'neutral',
+          metaText: userRole === 'Super Admin' ? 'Campus directory' : 'Department directory',
+          metaTone: 'success',
+          path: '/users',
+        },
+      ];
+    }
+
+    if (isFaculty) {
+      return [
+        {
+          title: 'Department Assets',
+          value: totalAssets.toLocaleString(),
+          icon: 'inventory_2',
+          iconTone: 'primary',
+          metaText: 'Accessible inventory',
+          metaTone: 'muted',
+          path: '/assets',
+        },
+        {
+          title: 'Available Assets',
+          value: availableAssets.toLocaleString(),
+          icon: 'check_circle',
+          iconTone: 'success',
+          metaText: `${availPct}% ready`,
+          metaTone: 'on-success',
+          path: '/assets',
+        },
+        {
+          title: 'Active Assignments',
+          value: assignments.filter((a) => a.status !== 'Returned').length.toLocaleString(),
+          icon: 'assignment_turned_in',
+          iconTone: 'info',
+          metaText: 'Your custody / dept',
+          metaTone: 'muted',
+          path: '/assignments',
+        },
+        {
+          title: 'Maintenance Requests',
+          value: maintenanceRequests.length.toLocaleString(),
+          icon: 'build',
+          iconTone: 'warning',
+          metaText: 'Logged tickets',
+          metaTone: 'on-warning',
+          path: '/maintenance',
+        },
+        {
+          title: 'Active Notices',
+          value: notices.length.toLocaleString(),
+          icon: 'campaign',
+          iconTone: 'neutral',
+          metaText: 'Authorized feed',
+          metaTone: 'muted',
+          path: '/notices',
+        },
+        {
+          title: 'Unread Alerts',
+          value: unreadNotifications.toLocaleString(),
+          icon: 'notifications',
+          iconTone: 'error',
+          metaText: 'Inbox notifications',
+          metaTone: 'error',
+          path: '/notifications',
+        },
+      ];
+    }
+
+    // Student dashboard KPIs
+    return [
+      {
+        title: 'Department Assets',
+        value: totalAssets.toLocaleString(),
+        icon: 'inventory_2',
+        iconTone: 'primary',
+        metaText: 'Permitted view',
+        metaTone: 'muted',
+        path: '/assets',
+      },
+      {
+        title: 'Available Assets',
+        value: availableAssets.toLocaleString(),
+        icon: 'check_circle',
+        iconTone: 'success',
+        metaText: `${availPct}% ready`,
+        metaTone: 'on-success',
+        path: '/assets',
+      },
+      {
+        title: 'My Assignments',
+        value: assignments.length.toLocaleString(),
+        icon: 'assignment_turned_in',
+        iconTone: 'info',
+        metaText: 'Personal records',
+        metaTone: 'muted',
+        path: '/assignments',
+      },
+      {
+        title: 'Campus Notices',
+        value: notices.length.toLocaleString(),
+        icon: 'campaign',
+        iconTone: 'neutral',
+        metaText: 'Authorized announcements',
+        metaTone: 'muted',
+        path: '/notices',
+      },
+      {
+        title: 'Unread Alerts',
+        value: unreadNotifications.toLocaleString(),
+        icon: 'notifications',
+        iconTone: 'warning',
+        metaText: 'Inbox notifications',
+        metaTone: 'on-warning',
+        path: '/notifications',
+      },
+    ];
+  }, [assets, assignments, maintenanceRequests, notices, users, userRole, isAdmin, isFaculty, unreadNotifications]);
+
+  const liveMaintenance = useMemo(() => {
+    return maintenanceRequests.slice(0, 10).map((m) => ({
+      id: m.id,
+      assetName: m.assetName || 'Asset',
+      department: m.dept || m.department || 'Campus',
+      issue: m.issue || '',
+      priority: m.priority || 'Medium',
+      status: m.status || 'Pending',
+      reportedDate: m.reportedDate || 'Today',
+      technician: m.technician || 'Unassigned',
+      notes: m.notes || '',
+    }));
+  }, [maintenanceRequests]);
+
+  const liveRecentAssets = useMemo(() => {
+    return assets.slice(0, 10).map((a) => ({
+      id: a.assetCode || a.id,
+      name: a.name,
+      category: a.category || 'Desktops',
+      department: a.dept || a.department || 'Campus',
+      location: a.location || 'Campus',
+      status: a.status || 'Available',
+      brandModel: `${a.brand || ''} ${a.model || ''}`.trim() || a.name,
+      condition: a.condition || 'Good',
+    }));
+  }, [assets]);
+
+  const liveRecentNotices = useMemo(() => {
+    return notices.slice(0, 5).map((n) => ({
+      id: n.id,
+      title: n.title,
+      badge: n.priority || 'Normal',
+      badgeTone: n.priority === 'Urgent' || n.priority === 'High' ? 'error' : n.priority === 'Important' ? 'warning' : 'info',
+      summary: n.description || n.desc || '',
+      published: n.publishDate || 'Recent',
+      expires: n.expiryDate || 'Active',
+      audience: n.audience || 'All Campus',
+    }));
+  }, [notices]);
+
   const normalizedQuery = globalSearch.trim().toLowerCase();
 
   const filteredMaintenance = useMemo(() => {
-    if (!normalizedQuery) return MAINTENANCE_ROWS;
-    return MAINTENANCE_ROWS.filter((row) =>
+    if (!normalizedQuery) return liveMaintenance;
+    return liveMaintenance.filter((row) =>
       [row.id, row.assetName, row.department, row.issue, row.priority, row.status]
         .join(' ')
         .toLowerCase()
         .includes(normalizedQuery)
     );
-  }, [normalizedQuery]);
+  }, [liveMaintenance, normalizedQuery]);
 
   const filteredAssets = useMemo(() => {
-    if (!normalizedQuery) return RECENT_ASSETS;
-    return RECENT_ASSETS.filter((row) =>
+    if (!normalizedQuery) return liveRecentAssets;
+    return liveRecentAssets.filter((row) =>
       [row.id, row.name, row.category, row.department, row.location, row.status]
         .join(' ')
         .toLowerCase()
         .includes(normalizedQuery)
     );
-  }, [normalizedQuery]);
+  }, [liveRecentAssets, normalizedQuery]);
 
   const filteredNotices = useMemo(() => {
-    if (!normalizedQuery) return RECENT_NOTICES;
-    return RECENT_NOTICES.filter((n) =>
+    if (!normalizedQuery) return liveRecentNotices;
+    return liveRecentNotices.filter((n) =>
       [n.title, n.summary, n.badge].join(' ').toLowerCase().includes(normalizedQuery)
     );
-  }, [normalizedQuery]);
+  }, [liveRecentNotices, normalizedQuery]);
 
   const maintenanceColumns = [
     {
@@ -340,7 +575,7 @@ export default function SuperAdminDashboard() {
       {/* Statistics Cards (6 KPIs) */}
       <section aria-label="Campus Key Metrics">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-gutter-md items-stretch">
-          {KPI_CARDS.map((card) => (
+          {dynamicKpis.map((card) => (
             <StatCard
               key={card.title}
               title={card.title}
@@ -358,52 +593,56 @@ export default function SuperAdminDashboard() {
 
       <CampusZonePulse />
 
-      <DashboardAnalytics />
+      {isAdmin || isFaculty ? <DashboardAnalytics /> : null}
 
-      {/* Maintenance Overview (Full Width) */}
-      <section aria-label="Maintenance Overview">
-        <article className="bg-light-surface-container-lowest border border-light-outline-variant/90 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 ease-out flex flex-col gap-4">
-          <header className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg bg-warning-container/70 text-on-warning-container flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                  build_circle
+      {/* Maintenance Overview (Visible for Super Admin, Department Admin, Faculty) */}
+      {isAdmin || isFaculty ? (
+        <section aria-label="Maintenance Overview">
+          <article className="bg-light-surface-container-lowest border border-light-outline-variant/90 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 ease-out flex flex-col gap-4">
+            <header className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-warning-container/70 text-on-warning-container flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    build_circle
+                  </span>
+                </div>
+                <div>
+                  <h3 className="font-title text-title-lg text-light-on-surface">
+                    Maintenance Overview
+                  </h3>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    Recent service tickets and repair requests
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/maintenance"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-light-outline-variant text-light-primary hover:bg-light-primary-container/30 transition-colors whitespace-nowrap shrink-0"
+              >
+                <span className="font-label text-label-md">View All</span>
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  arrow_forward
                 </span>
-              </div>
-              <div>
-                <h3 className="font-title text-title-lg text-light-on-surface">
-                  Maintenance Overview
-                </h3>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Recent service tickets and repair requests
-                </p>
-              </div>
-            </div>
-            <Link
-              to="/maintenance"
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-light-outline-variant text-light-primary hover:bg-light-primary-container/30 transition-colors whitespace-nowrap shrink-0"
-            >
-              <span className="font-label text-label-md">View All</span>
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                arrow_forward
-              </span>
-            </Link>
-          </header>
+              </Link>
+            </header>
 
-          <DataTable
-            columns={maintenanceColumns}
-            rows={filteredMaintenance}
-            onRowClick={(row) => setSelectedTicket(row)}
-            emptyState={{
-              icon: 'build',
-              title: 'No matching service requests',
-              description: `No maintenance tickets matched "${globalSearch}".`,
-              actionLabel: 'Clear Search',
-              onAction: () => setGlobalSearch(''),
-            }}
-          />
-        </article>
-      </section>
+            <DataTable
+              columns={maintenanceColumns}
+              rows={filteredMaintenance}
+              onRowClick={(row) => setSelectedTicket(row)}
+              emptyState={{
+                icon: 'build',
+                title: normalizedQuery ? 'No matching service requests' : 'No maintenance requests',
+                description: normalizedQuery
+                  ? `No maintenance tickets matched "${globalSearch}".`
+                  : 'There are currently no maintenance tickets in your scope.',
+                actionLabel: normalizedQuery ? 'Clear Search' : undefined,
+                onAction: normalizedQuery ? () => setGlobalSearch('') : undefined,
+              }}
+            />
+          </article>
+        </section>
+      ) : null}
 
       {/* Notice Board Overview & AI Campus Assistant */}
       <section
@@ -437,36 +676,46 @@ export default function SuperAdminDashboard() {
             </header>
 
             <div className="flex flex-col gap-3">
-              {filteredNotices.map((notice) => {
-                const leftAccent =
-                  notice.badgeTone === 'error'
-                    ? 'border-l-red-500'
-                    : notice.badgeTone === 'warning'
-                    ? 'border-l-amber-500'
-                    : 'border-l-sky-500';
-                return (
-                  <button
-                    key={notice.id}
-                    type="button"
-                    onClick={() => setSelectedNotice(notice)}
-                    className={`text-left p-3.5 rounded-xl bg-light-surface-container-low/80 border border-light-outline-variant border-l-4 ${leftAccent} hover:border-light-primary/40 hover:bg-light-surface-container-lowest hover:shadow-sm transition-all duration-state-change flex flex-col gap-2`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <h4 className="font-title text-title-sm text-light-on-surface">
-                        {notice.title}
-                      </h4>
-                      <StatusBadge label={notice.badge} tone={notice.badgeTone} />
-                    </div>
-                    <p className="font-body text-body-sm text-light-on-surface-variant">
-                      {notice.summary}
-                    </p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-light-outline pt-1">
-                      <span className="font-label text-label-sm">Published: {notice.published}</span>
-                      <span className="font-label text-label-sm">Expires: {notice.expires}</span>
-                    </div>
-                  </button>
-                );
-              })}
+              {filteredNotices.length === 0 ? (
+                <div className="p-6 rounded-xl bg-light-surface-container-low/60 border border-dashed border-light-outline-variant text-center">
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    {normalizedQuery
+                      ? `No notices matched "${globalSearch}".`
+                      : 'No active notices available in your department or campus scope.'}
+                  </p>
+                </div>
+              ) : (
+                filteredNotices.map((notice) => {
+                  const leftAccent =
+                    notice.badgeTone === 'error'
+                      ? 'border-l-red-500'
+                      : notice.badgeTone === 'warning'
+                      ? 'border-l-amber-500'
+                      : 'border-l-sky-500';
+                  return (
+                    <button
+                      key={notice.id}
+                      type="button"
+                      onClick={() => setSelectedNotice(notice)}
+                      className={`text-left p-3.5 rounded-xl bg-light-surface-container-low/80 border border-light-outline-variant border-l-4 ${leftAccent} hover:border-light-primary/40 hover:bg-light-surface-container-lowest hover:shadow-sm transition-all duration-state-change flex flex-col gap-2`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="font-title text-title-sm text-light-on-surface">
+                          {notice.title}
+                        </h4>
+                        <StatusBadge label={notice.badge} tone={notice.badgeTone} />
+                      </div>
+                      <p className="font-body text-body-sm text-light-on-surface-variant">
+                        {notice.summary}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-light-outline pt-1">
+                        <span className="font-label text-label-sm">Published: {notice.published}</span>
+                        <span className="font-label text-label-sm">Expires: {notice.expires}</span>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
         </article>

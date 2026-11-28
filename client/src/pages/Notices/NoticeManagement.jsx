@@ -141,34 +141,50 @@ export default function NoticeManagement() {
     setCurrentPage(1);
   };
 
-  const handleSaveNotice = (payload) => {
-    if (editingNotice) {
-      updateNotice(editingNotice.id, payload);
-      toast.success(`Updated notice "${payload.title}" (${payload.status}).`);
-    } else {
-      const created = createNotice(payload);
-      toast.success(`Created notice "${created.title}" (${created.status}).`);
+  const handleSaveNotice = async (payload) => {
+    try {
+      if (editingNotice) {
+        await updateNotice(editingNotice._id || editingNotice.id, payload);
+        toast.success(`Updated notice "${payload.title}" (${payload.status}).`);
+      } else {
+        const created = await createNotice(payload);
+        toast.success(`Created notice "${created?.title || payload.title}" (${created?.status || payload.status}).`);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to save notice');
     }
     setFormOpen(false);
     setEditingNotice(null);
     setCurrentPage(1);
   };
 
-  const handleTogglePin = (notice) => {
-    updateNotice(notice.id, { pinned: !notice.pinned });
-    toast.success(`${notice.pinned ? 'Unpinned' : 'Pinned'} "${notice.title}".`);
+  const handleTogglePin = async (notice) => {
+    try {
+      await updateNotice(notice._id || notice.id, { pinned: !notice.pinned });
+      toast.success(`${notice.pinned ? 'Unpinned' : 'Pinned'} "${notice.title}".`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to toggle pin');
+    }
   };
 
-  const handleTogglePublish = (notice) => {
-    toggleNoticePublish(notice.id);
-    const next = notice.status === 'Published' ? 'Draft (unpublished)' : 'Published';
-    toast.success(`"${notice.title}" marked ${next}.`);
+  const handleTogglePublish = async (notice) => {
+    try {
+      await toggleNoticePublish(notice._id || notice.id);
+      const next = notice.status === 'Published' ? 'Draft (unpublished)' : 'Published';
+      toast.success(`"${notice.title}" marked ${next}.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to toggle publish status');
+    }
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    deleteNotice(deleteTarget.id);
-    toast.success(`Deleted "${deleteTarget.title}" and removed it from display screens.`);
+    try {
+      await deleteNotice(deleteTarget._id || deleteTarget.id);
+      toast.success(`Deleted "${deleteTarget.title}" and removed it from display screens.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to delete notice');
+    }
     setDeleteTarget(null);
   };
 
@@ -529,7 +545,7 @@ export default function NoticeManagement() {
             <div className="hidden md:block">
               <DataTable
                 columns={columns}
-                data={pagedNotices}
+                rows={pagedNotices}
                 keyExtractor={(n) => n.id}
                 sortBy={sortBy}
                 sortDir={sortDir}

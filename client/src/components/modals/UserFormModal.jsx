@@ -1,28 +1,32 @@
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
+import { useAppState } from '../../context/AppContext';
 import Modal from '../common/Modal';
 
-const ROLES = ['Admin', 'Faculty', 'Lab Staff', 'Student'];
-const DEPARTMENTS = ['CSE', 'ECE', 'MECH', 'EEE', 'IT Cell'];
+const ROLES = ['Super Admin', 'Department Admin', 'Faculty', 'Student'];
 const STATUSES = ['Active', 'Pending', 'Inactive'];
 
 /**
  * Add / Edit User modal with React Hook Form validation matching Stitch form styling.
  */
 export default function UserFormModal({ isOpen, onClose, onSubmit, initialUser = null }) {
+  const { departments } = useAppState();
   const isEditing = Boolean(initialUser);
 
   const {
     register,
     handleSubmit,
     reset,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm({
     defaultValues: {
       name: '',
       email: '',
+      password: '',
       role: 'Faculty',
-      department: 'CSE',
+      department: '',
       status: 'Active',
       assignedAssets: 0,
     },
@@ -30,27 +34,49 @@ export default function UserFormModal({ isOpen, onClose, onSubmit, initialUser =
 
   useEffect(() => {
     if (isOpen) {
+      const firstDeptId = departments[0]?._id || departments[0]?.id || '';
+      const existingDeptId =
+        initialUser?.rawDepartment?._id ||
+        initialUser?.department?._id ||
+        (typeof initialUser?.departmentId === 'string' && initialUser.departmentId.length === 24
+          ? initialUser.departmentId
+          : departments.find(
+              (d) =>
+                d.code === (initialUser?.dept || initialUser?.department?.code || initialUser?.department) ||
+                d.name === (initialUser?.department?.name || initialUser?.department)
+            )?._id) ||
+        '';
+
       reset(
         initialUser
           ? {
-              name: initialUser.name,
-              email: initialUser.email,
-              role: initialUser.role,
-              department: initialUser.department,
-              status: initialUser.status,
+              name: initialUser.name || '',
+              email: initialUser.email || '',
+              password: '',
+              role: ROLES.includes(initialUser.role) ? initialUser.role : 'Faculty',
+              department: existingDeptId,
+              status: initialUser.status || 'Active',
               assignedAssets: initialUser.assignedAssets ?? 0,
             }
           : {
               name: '',
               email: '',
+              password: '',
               role: 'Faculty',
-              department: 'CSE',
+              department: firstDeptId,
               status: 'Active',
               assignedAssets: 0,
             }
       );
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialUser, reset]);
+
+  useEffect(() => {
+    if (isOpen && !initialUser && !getValues('department') && departments.length > 0) {
+      setValue('department', departments[0]?._id || departments[0]?.id || '');
+    }
+  }, [isOpen, initialUser, departments, getValues, setValue]);
 
   const inputCls =
     'w-full px-3 py-2 rounded bg-light-surface-container-low border border-light-outline-variant text-body-sm font-body text-light-on-surface placeholder:text-light-outline focus:outline-none focus:ring-2 focus:ring-light-primary focus:border-light-primary';
@@ -142,6 +168,29 @@ export default function UserFormModal({ isOpen, onClose, onSubmit, initialUser =
           ) : null}
         </div>
 
+        {!isEditing ? (
+          <div>
+            <label htmlFor="user-password" className="block font-label text-label-md text-light-on-surface mb-1.5">
+              Initial Password *
+            </label>
+            <input
+              id="user-password"
+              type="password"
+              placeholder="Min 8 chars, uppercase, lowercase, number, symbol"
+              className={inputCls}
+              {...register('password', {
+                required: 'Initial password is required.',
+                minLength: { value: 8, message: 'Password must be at least 8 characters.' },
+              })}
+            />
+            {errors.password ? (
+              <p role="alert" className="mt-1 font-body text-body-sm text-light-error">
+                {errors.password.message}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="user-role" className="block font-label text-label-md text-light-on-surface mb-1.5">
@@ -163,14 +212,20 @@ export default function UserFormModal({ isOpen, onClose, onSubmit, initialUser =
             <select
               id="user-dept"
               className={inputCls}
-              {...register('department', { required: true })}
+              {...register('department', { required: 'Please select a department.' })}
             >
-              {DEPARTMENTS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
+              <option value="">Select Department</option>
+              {departments.map((d) => (
+                <option key={d._id || d.id} value={d._id || d.id}>
+                  {d.name} ({d.code})
                 </option>
               ))}
             </select>
+            {errors.department ? (
+              <p role="alert" className="mt-1 font-body text-body-sm text-light-error">
+                {errors.department.message}
+              </p>
+            ) : null}
           </div>
         </div>
 

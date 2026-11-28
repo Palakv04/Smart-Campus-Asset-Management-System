@@ -35,6 +35,9 @@ export default function AssetAssignments() {
     setAssets: setAssetsState,
     assignments,
     setAssignments,
+    createAssignment,
+    returnAsset,
+    updateAssignment,
     logAssetEvent,
   } = useAppState();
   const toast = useToast();
@@ -116,42 +119,59 @@ export default function AssetAssignments() {
     setCurrentPage(1);
   };
 
-  const handleSubmitForm = (data) => {
+  const handleSubmitForm = async (data) => {
     if (editingAssignment) {
-      setAssignments((prev) =>
-        prev.map((a) => (a.id === editingAssignment.id ? { ...a, ...data } : a))
-      );
-      toast.success(`Updated assignment ${editingAssignment.id} (${data.assetId}).`);
+      try {
+        const targetId = editingAssignment._id || editingAssignment.id;
+        if (updateAssignment) {
+          await updateAssignment(targetId, data);
+        } else {
+          setAssignments((prev) =>
+            prev.map((a) => (a.id === editingAssignment.id ? { ...a, ...data } : a))
+          );
+        }
+        toast.success(`Updated assignment ${editingAssignment.id} (${data.assetId}).`);
+      } catch (err) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to update assignment');
+      }
     } else {
-      const nextNum =
-        assignments.reduce((max, a) => {
-          const n = Number(a.id.replace(/\D/g, '')) || 500;
-          return Math.max(max, n);
-        }, 501) + 1;
-      const newRecord = {
-        id: `ASN-${nextNum}`,
-        ...data,
-        status: 'Active',
-        notes: data.notes || 'Assigned via Campus Portal.',
-      };
-      setAssignments((prev) => [newRecord, ...prev]);
-      setAssetsState((prev) =>
-        prev.map((asset) =>
-          asset.id === data.assetId ? { ...asset, status: 'Assigned' } : asset
-        )
-      );
-      logAssetEvent({
-        assetId: data.assetId,
-        assetName: data.assetName,
-        type: 'Asset Assigned',
-        description: data.purpose || `Assigned to ${data.assignedTo}.`,
-        prevValue: 'Available',
-        newValue: `Assigned (${data.assignedTo})`,
-        dept: data.dept,
-        relatedId: newRecord.id,
-      });
-      setCurrentPage(1);
-      toast.success(`Assigned ${data.assetName} (${data.assetId}) to ${data.assignedTo}.`);
+      try {
+        if (createAssignment) {
+          await createAssignment(data);
+        } else {
+          const nextNum =
+            assignments.reduce((max, a) => {
+              const n = Number(a.id.replace(/\D/g, '')) || 500;
+              return Math.max(max, n);
+            }, 501) + 1;
+          const newRecord = {
+            id: `ASN-${nextNum}`,
+            ...data,
+            status: 'Active',
+            notes: data.notes || 'Assigned via Campus Portal.',
+          };
+          setAssignments((prev) => [newRecord, ...prev]);
+          setAssetsState((prev) =>
+            prev.map((asset) =>
+              asset.id === data.assetId ? { ...asset, status: 'Assigned' } : asset
+            )
+          );
+        }
+        logAssetEvent({
+          assetId: data.assetId,
+          assetName: data.assetName,
+          type: 'Asset Assigned',
+          description: data.purpose || `Assigned to ${data.assignedTo}.`,
+          prevValue: 'Available',
+          newValue: `Assigned (${data.assignedTo})`,
+          dept: data.dept,
+          relatedId: data.id,
+        });
+        setCurrentPage(1);
+        toast.success(`Assigned ${data.assetName} (${data.assetId}) to ${data.assignedTo}.`);
+      } catch (err) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to create assignment');
+      }
     }
     setFormOpen(false);
     setEditingAssignment(null);
@@ -163,29 +183,41 @@ export default function AssetAssignments() {
     setTransferDept(record.dept);
   };
 
-  const handleConfirmTransfer = (e) => {
+  const handleConfirmTransfer = async (e) => {
     e.preventDefault();
     if (!transferTarget || !transferUser.trim()) return;
-    setAssignments((prev) =>
-      prev.map((a) =>
-        a.id === transferTarget.id
-          ? { ...a, assignedTo: transferUser.trim(), dept: transferDept, status: 'Active' }
-          : a
-      )
-    );
-    logAssetEvent({
-      assetId: transferTarget.assetId,
-      assetName: transferTarget.assetName,
-      type: 'Asset Transferred',
-      description: `Reassigned from ${transferTarget.assignedTo} (${transferTarget.dept}) to ${transferUser.trim()} (${transferDept}).`,
-      prevValue: `${transferTarget.assignedTo} (${transferTarget.dept})`,
-      newValue: `${transferUser.trim()} (${transferDept})`,
-      dept: transferDept,
-      relatedId: transferTarget.id,
-    });
-    toast.success(
-      `Transferred ${transferTarget.assetId} to ${transferUser.trim()} (${transferDept}).`
-    );
+    try {
+      const targetId = transferTarget._id || transferTarget.id;
+      if (updateAssignment) {
+        await updateAssignment(targetId, {
+          assignedTo: transferUser.trim(),
+          department: transferDept,
+        });
+      } else {
+        setAssignments((prev) =>
+          prev.map((a) =>
+            a.id === transferTarget.id
+              ? { ...a, assignedTo: transferUser.trim(), dept: transferDept, status: 'Active' }
+              : a
+          )
+        );
+      }
+      logAssetEvent({
+        assetId: transferTarget.assetId,
+        assetName: transferTarget.assetName,
+        type: 'Asset Transferred',
+        description: `Reassigned from ${transferTarget.assignedTo} (${transferTarget.dept}) to ${transferUser.trim()} (${transferDept}).`,
+        prevValue: `${transferTarget.assignedTo} (${transferTarget.dept})`,
+        newValue: `${transferUser.trim()} (${transferDept})`,
+        dept: transferDept,
+        relatedId: transferTarget.id,
+      });
+      toast.success(
+        `Transferred ${transferTarget.assetId} to ${transferUser.trim()} (${transferDept}).`
+      );
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to transfer asset');
+    }
     setTransferTarget(null);
   };
 
@@ -195,46 +227,53 @@ export default function AssetAssignments() {
     setReturnCondition('Good');
   };
 
-  const handleConfirmReturn = (e) => {
+  const handleConfirmReturn = async (e) => {
     e.preventDefault();
     if (!returnTarget) return;
-    setAssignments((prev) =>
-      prev.map((a) =>
-        a.id === returnTarget.id
-          ? {
-              ...a,
-              status: 'Returned',
-              notes: `Returned on ${returnDate} in ${returnCondition} condition.`,
-            }
-          : a
-      )
-    );
-    setAssetsState((prev) =>
-      prev.map((asset) =>
-        asset.id === returnTarget.assetId
-          ? {
-              ...asset,
-              status: returnCondition === 'Needs Repair' ? 'Under Maintenance' : 'Available',
-              condition: returnCondition,
-            }
-          : asset
-      )
-    );
-    logAssetEvent({
-      assetId: returnTarget.assetId,
-      assetName: returnTarget.assetName,
-      type: 'Asset Returned',
-      description: `Returned by ${returnTarget.assignedTo} on ${returnDate} in ${returnCondition} condition.`,
-      prevValue: `Assigned (${returnTarget.assignedTo})`,
-      newValue:
-        returnCondition === 'Needs Repair'
-          ? 'Under Maintenance (Needs Repair)'
-          : `Available (${returnCondition})`,
-      dept: returnTarget.dept,
-      date: returnDate,
-      relatedId: returnTarget.id,
-    });
-    toast.success(`Marked ${returnTarget.assetId} as Returned (${returnCondition}).`);
+    try {
+      const targetId = returnTarget._id || returnTarget.id;
+      if (returnAsset) {
+        await returnAsset(targetId, { returnDate, returnCondition });
+      } else {
+        setAssignments((prev) =>
+          prev.map((a) =>
+            a.id === returnTarget.id
+              ? {
+                  ...a,
+                  status: 'Returned',
+                  notes: `Returned on ${returnDate} in ${returnCondition} condition.`,
+                }
+              : a
+          )
+        );
+        setAssetsState((prev) =>
+          prev.map((asset) =>
+            asset.id === returnTarget.assetId
+              ? {
+                  ...asset,
+                  status: returnCondition === 'Needs Repair' ? 'Under Maintenance' : 'Available',
+                  condition: returnCondition,
+                }
+              : asset
+          )
+        );
+      }
+      logAssetEvent({
+        assetId: returnTarget.assetId,
+        assetName: returnTarget.assetName,
+        type: 'Asset Returned',
+        description: `Checked back in by ${returnTarget.assignedTo}. Condition: ${returnCondition}.`,
+        prevValue: `Assigned (${returnTarget.assignedTo})`,
+        newValue: returnCondition === 'Needs Repair' ? 'Under Maintenance' : 'Available',
+        dept: returnTarget.dept,
+        relatedId: returnTarget.id,
+      });
+      toast.success(
+        `Asset ${returnTarget.assetId} returned. Condition recorded as ${returnCondition}.`
+      );
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to return asset');
+    }
     setReturnTarget(null);
   };
 

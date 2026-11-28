@@ -1,9 +1,8 @@
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
+import { useAppState } from '../../context/AppContext';
 import Modal from '../common/Modal';
 import StatusBadge from '../common/StatusBadge';
-import { ASSET_DEPARTMENTS } from '../../utils/assetHelpers';
-import { INITIAL_USERS } from '../../utils/userHelpers';
 
 /**
  * New / Edit Asset Assignment modal with React Hook Form validation,
@@ -17,6 +16,7 @@ export default function AssignmentFormModal({
   activeAssetIds = new Set(),
   initialAssignment = null,
 }) {
+  const { users, departments } = useAppState();
   const isEditing = Boolean(initialAssignment);
 
   const {
@@ -78,15 +78,11 @@ export default function AssignmentFormModal({
 
   const handleUserPick = (uid) => {
     setValue('userId', uid, { shouldValidate: true });
-    const found = INITIAL_USERS.find((u) => u.id === uid);
+    const found = users.find((u) => u._id === uid || u.id === uid);
     if (found) {
       setValue('assignedTo', found.name, { shouldValidate: true });
-      const mappedDept = ASSET_DEPARTMENTS.includes(found.department)
-        ? found.department
-        : found.department === 'IT Cell'
-          ? 'IT'
-          : 'CSE';
-      setValue('dept', mappedDept, { shouldValidate: true });
+      const deptCode = found.rawDepartment?.code || found.department || departments[0]?.code || 'CSE';
+      setValue('dept', deptCode, { shouldValidate: true });
     }
   };
 
@@ -287,11 +283,13 @@ export default function AssignmentFormModal({
                   className={inputCls}
                 >
                   <option value="">Select user</option>
-                  {INITIAL_USERS.filter((u) => u.status !== 'Inactive').map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} ({u.role})
-                    </option>
-                  ))}
+                  {users
+                    .filter((u) => u.status !== 'Inactive')
+                    .map((u) => (
+                      <option key={u._id || u.id} value={u._id || u.id}>
+                        {u.name} ({u.role})
+                      </option>
+                    ))}
                 </select>
                 <input
                   type="hidden"
@@ -336,9 +334,9 @@ export default function AssignmentFormModal({
               {...register('dept', { required: 'Please select a department.' })}
             >
               <option value="">Select dept</option>
-              {ASSET_DEPARTMENTS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
+              {departments.map((d) => (
+                <option key={d._id || d.id} value={d.code}>
+                  {d.name} ({d.code})
                 </option>
               ))}
             </select>

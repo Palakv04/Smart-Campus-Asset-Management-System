@@ -450,7 +450,7 @@ export default function AssetHistory() {
             <div className="hidden md:block">
               <DataTable
                 columns={columns}
-                data={pagedEvents}
+                rows={pagedEvents}
                 keyExtractor={(ev) => ev.id}
               />
             </div>

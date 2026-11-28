@@ -34,6 +34,9 @@ export default function DisplayScreens() {
     setDisplayScreens,
     playlists,
     setPlaylists,
+    createDisplayScreen,
+    updateDisplayScreen,
+    deleteDisplayScreen,
     assignNoticeToScreen,
     removeNoticeFromScreen,
     reorderScreenNotice,
@@ -186,7 +189,7 @@ export default function DisplayScreens() {
     setScreenFormOpen(true);
   };
 
-  const handleSaveScreen = (e) => {
+  const handleSaveScreen = async (e) => {
     e.preventDefault();
     if (!screenForm.name.trim() || !screenForm.id.trim() || !screenForm.location.trim()) {
       setScreenFormError('Screen Name, Screen ID, and Location are required.');
@@ -194,30 +197,47 @@ export default function DisplayScreens() {
     }
 
     if (editingScreen) {
-      setDisplayScreens((prev) =>
-        prev.map((s) => (s.id === editingScreen.id ? { ...s, ...screenForm } : s))
-      );
-      toast.success(`Updated display screen "${screenForm.name}" (${screenForm.id}).`);
+      try {
+        const targetId = editingScreen._id || editingScreen.id;
+        if (updateDisplayScreen) {
+          await updateDisplayScreen(targetId, screenForm);
+        } else {
+          setDisplayScreens((prev) =>
+            prev.map((s) => (s.id === editingScreen.id ? { ...s, ...screenForm } : s))
+          );
+        }
+        toast.success(`Updated display screen "${screenForm.name}" (${screenForm.id}).`);
+      } catch (err) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to update screen');
+      }
     } else {
       if (displayScreens.some((s) => s.id.toLowerCase() === screenForm.id.trim().toLowerCase())) {
         setScreenFormError(`Screen ID ${screenForm.id} already exists.`);
         return;
       }
-      const newScreen = {
-        ...screenForm,
-        id: screenForm.id.trim().toUpperCase(),
-        name: screenForm.name.trim(),
-        location: screenForm.location.trim(),
-        playlist: playlists[0]?.name || 'Academic & Exam Essentials',
-        schedule: '08:00 AM – 08:00 PM',
-        startDate: '2026-11-25',
-        endDate: '2026-12-20',
-        lastActive: 'Just now',
-        assignedNotices: [],
-        activity: [`25 Nov — Registered ${screenForm.name.trim()} (${screenForm.id.trim()})`],
-      };
-      setDisplayScreens((prev) => [newScreen, ...prev]);
-      toast.success(`Registered "${newScreen.name}" (${newScreen.id}).`);
+      try {
+        if (createDisplayScreen) {
+          await createDisplayScreen(screenForm);
+        } else {
+          const newScreen = {
+            ...screenForm,
+            id: screenForm.id.trim().toUpperCase(),
+            name: screenForm.name.trim(),
+            location: screenForm.location.trim(),
+            playlist: playlists[0]?.name || 'Academic & Exam Essentials',
+            schedule: '08:00 AM – 08:00 PM',
+            startDate: '2026-11-25',
+            endDate: '2026-12-20',
+            lastActive: 'Just now',
+            assignedNotices: [],
+            activity: [`25 Nov — Registered ${screenForm.name.trim()} (${screenForm.id.trim()})`],
+          };
+          setDisplayScreens((prev) => [newScreen, ...prev]);
+        }
+        toast.success(`Registered "${screenForm.name}" (${screenForm.id}).`);
+      } catch (err) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to register screen');
+      }
     }
     setScreenFormOpen(false);
   };
@@ -232,24 +252,28 @@ export default function DisplayScreens() {
     setAssignEndDate(target?.endDate || '2026-12-20');
   };
 
-  const handleAssignSubmit = (e) => {
+  const handleAssignSubmit = async (e) => {
     e.preventDefault();
     if (!assignScreenId || !assignNoticeId) {
       toast.error('Please select an active published notice.');
       return;
     }
-    const result = assignNoticeToScreen(assignScreenId, {
-      noticeId: assignNoticeId,
-      durationSeconds: assignDuration,
-      playlist: assignPlaylist,
-      startDate: assignStartDate,
-      endDate: assignEndDate,
-    });
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
+    try {
+      const result = await assignNoticeToScreen(assignScreenId, {
+        noticeId: assignNoticeId,
+        durationSeconds: assignDuration,
+        playlist: assignPlaylist,
+        startDate: assignStartDate,
+        endDate: assignEndDate,
+      });
+      if (result && !result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`Assigned notice ${assignNoticeId} to ${assignScreenId}.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to assign notice');
     }
-    toast.success(`Assigned notice ${assignNoticeId} to ${assignScreenId}.`);
     setAssignScreenId(null);
   };
 
@@ -267,31 +291,55 @@ export default function DisplayScreens() {
     toast.success(`Created playlist "${created.name}".`);
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    setDisplayScreens((prev) => prev.filter((s) => s.id !== deleteTarget.id));
-    if (previewScreenId === deleteTarget.id) {
-      const remaining = displayScreens.filter((s) => s.id !== deleteTarget.id);
-      setPreviewScreenId(remaining[0]?.id || '');
+    try {
+      if (deleteDisplayScreen) {
+        await deleteDisplayScreen(deleteTarget._id || deleteTarget.id);
+      } else {
+        setDisplayScreens((prev) => prev.filter((s) => s.id !== deleteTarget.id));
+      }
+      if (previewScreenId === deleteTarget.id) {
+        const remaining = displayScreens.filter((s) => s.id !== deleteTarget.id);
+        setPreviewScreenId(remaining[0]?.id || '');
+      }
+      toast.success(`Removed display screen "${deleteTarget.name}" (${deleteTarget.id}).`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to delete display screen');
     }
-    toast.success(`Removed display screen "${deleteTarget.name}" (${deleteTarget.id}).`);
     setDeleteTarget(null);
   };
 
-  const toggleScreenOnline = (screen) => {
+  const toggleScreenOnline = async (screen) => {
     const nextStatus = screen.status === 'Online' ? 'Offline' : 'Online';
-    setDisplayScreens((prev) =>
-      prev.map((s) => (s.id === screen.id ? { ...s, status: nextStatus } : s))
-    );
-    toast.success(`${screen.name} is now ${nextStatus}.`);
+    try {
+      if (updateDisplayScreen) {
+        await updateDisplayScreen(screen._id || screen.id, { status: nextStatus });
+      } else {
+        setDisplayScreens((prev) =>
+          prev.map((s) => (s.id === screen.id ? { ...s, status: nextStatus } : s))
+        );
+      }
+      toast.success(`${screen.name} is now ${nextStatus}.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to toggle status');
+    }
   };
 
-  const toggleScreenDisabled = (screen) => {
+  const toggleScreenDisabled = async (screen) => {
     const nextStatus = screen.status === 'Disabled' ? 'Online' : 'Disabled';
-    setDisplayScreens((prev) =>
-      prev.map((s) => (s.id === screen.id ? { ...s, status: nextStatus } : s))
-    );
-    toast.success(`${screen.name} marked ${nextStatus}.`);
+    try {
+      if (updateDisplayScreen) {
+        await updateDisplayScreen(screen._id || screen.id, { status: nextStatus });
+      } else {
+        setDisplayScreens((prev) =>
+          prev.map((s) => (s.id === screen.id ? { ...s, status: nextStatus } : s))
+        );
+      }
+      toast.success(`${screen.name} marked ${nextStatus}.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to toggle status');
+    }
   };
 
   return (
@@ -1105,13 +1153,14 @@ export default function DisplayScreens() {
                               max={120}
                               value={item.durationSeconds}
                               aria-label={`Duration for ${item.noticeId}`}
-                              onChange={(e) =>
+                              onChange={(e) => {
+                                const clamped = Math.min(120, Math.max(5, Number(e.target.value) || 5));
                                 updateScreenNoticeDuration(
-                                  detailsScreen.id,
+                                  detailsScreen._id || detailsScreen.id,
                                   item.noticeId,
-                                  e.target.value
-                                )
-                              }
+                                  clamped
+                                );
+                              }}
                               className="w-16 h-8 px-2 rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface"
                             />
                             <span className="font-label text-label-sm text-light-on-surface-variant">
@@ -1121,7 +1170,7 @@ export default function DisplayScreens() {
                               type="button"
                               disabled={idx === 0}
                               onClick={() =>
-                                reorderScreenNotice(detailsScreen.id, item.noticeId, 'up')
+                                reorderScreenNotice(detailsScreen._id || detailsScreen.id, item.noticeId, 'up')
                               }
                               aria-label="Move up"
                               className="p-1 rounded border border-light-outline-variant disabled:opacity-40"
@@ -1134,7 +1183,7 @@ export default function DisplayScreens() {
                               type="button"
                               disabled={idx === arr.length - 1}
                               onClick={() =>
-                                reorderScreenNotice(detailsScreen.id, item.noticeId, 'down')
+                                reorderScreenNotice(detailsScreen._id || detailsScreen.id, item.noticeId, 'down')
                               }
                               aria-label="Move down"
                               className="p-1 rounded border border-light-outline-variant disabled:opacity-40"
@@ -1146,7 +1195,7 @@ export default function DisplayScreens() {
                             <button
                               type="button"
                               onClick={() =>
-                                removeNoticeFromScreen(detailsScreen.id, item.noticeId)
+                                removeNoticeFromScreen(detailsScreen._id || detailsScreen.id, item.noticeId)
                               }
                               aria-label={`Remove ${item.noticeId}`}
                               className="p-1 rounded border border-light-outline-variant text-light-error hover:bg-light-error-container/40"

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { NAV_ITEMS } from '../../utils/navigationConfig';
 import { useAppState } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
@@ -9,8 +9,9 @@ import ConfirmationDialog from '../common/ConfirmationDialog';
  * Fixed dark navy left navigation sidebar matching the Stitch design system.
  */
 export default function Sidebar({ isOpen, onClose }) {
-  const { currentUser, maintenanceCount, unreadNotifications } = useAppState();
+  const { currentUser, rbac, logoutUser, maintenanceCount, unreadNotifications } = useAppState();
   const toast = useToast();
+  const navigate = useNavigate();
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
 
   const badgeValues = {
@@ -18,14 +19,21 @@ export default function Sidebar({ isOpen, onClose }) {
     unreadNotifications,
   };
 
+  const isGlobalSuperAdmin =
+    currentUser?.role === 'Super Admin' || rbac?.permissions?.includes('*');
+
   const visibleItems = NAV_ITEMS.filter(
-    (item) => !item.roles || item.roles.includes(currentUser.role)
+    (item) =>
+      isGlobalSuperAdmin ||
+      !item.roles ||
+      (currentUser?.role && item.roles.includes(currentUser.role))
   );
 
-  const handleConfirmLogout = () => {
+  const handleConfirmLogout = async () => {
     setLogoutModalOpen(false);
-    localStorage.removeItem('scams_token');
-    toast.info('Session cleared. Full authentication routes will be active in Phase 5.');
+    await logoutUser();
+    toast.info('You have been signed out.');
+    navigate('/login', { replace: true });
   };
 
   return (
@@ -42,11 +50,11 @@ export default function Sidebar({ isOpen, onClose }) {
       <aside
         id="app-sidebar"
         aria-label="Primary Navigation"
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-sidebar text-on-sidebar border-r border-sidebar-border flex flex-col justify-between min-h-screen transform transition-transform duration-surface-enter ease-surface-enter lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-sidebar text-on-sidebar border-r border-sidebar-border flex flex-col justify-between h-screen overflow-hidden transform transition-transform duration-surface-enter ease-surface-enter lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex flex-col flex-1 overflow-y-auto">
+        <div className="flex flex-col flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
           {/* Brand Header */}
           <div className="px-5 py-5 border-b border-sidebar-border bg-gradient-to-b from-blue-600/15 via-indigo-600/5 to-transparent flex items-center justify-between gap-gutter-sm">
             <div className="flex items-center gap-3 min-w-0">

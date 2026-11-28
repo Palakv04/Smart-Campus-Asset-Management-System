@@ -14,6 +14,12 @@ export default function UserDetailsModal({
   if (!user) return null;
 
   const isActive = user.status === 'Active';
+  const deptLabel =
+    user.dept ||
+    (typeof user.department === 'string'
+      ? user.department
+      : user.department?.code || user.department?.name || 'Unassigned');
+  const assignedCount = user.assignedAssets ?? 0;
 
   return (
     <Modal
@@ -77,7 +83,9 @@ export default function UserDetailsModal({
         <div className="grid grid-cols-2 gap-3 text-body-sm">
           <div className="p-3 rounded border border-light-outline-variant">
             <p className="font-label text-label-sm text-light-outline">User ID</p>
-            <p className="font-mono text-mono-sm text-light-on-surface mt-1">{user.id}</p>
+            <p className="font-mono text-mono-sm text-light-on-surface mt-1">
+              {user.userCode || user.id}
+            </p>
           </div>
           <div className="p-3 rounded border border-light-outline-variant">
             <p className="font-label text-label-sm text-light-outline">Assigned Role</p>
@@ -87,12 +95,12 @@ export default function UserDetailsModal({
           </div>
           <div className="p-3 rounded border border-light-outline-variant">
             <p className="font-label text-label-sm text-light-outline">Department</p>
-            <p className="font-body text-body-sm text-light-on-surface mt-1">{user.department}</p>
+            <p className="font-body text-body-sm text-light-on-surface mt-1">{deptLabel}</p>
           </div>
           <div className="p-3 rounded border border-light-outline-variant">
             <p className="font-label text-label-sm text-light-outline">Assigned Assets</p>
             <p className="font-body text-body-sm text-light-on-surface tabular-nums mt-1">
-              {user.assignedAssets} {user.assignedAssets === 1 ? 'asset' : 'assets'}
+              {assignedCount} {assignedCount === 1 ? 'asset' : 'assets'}
             </p>
           </div>
         </div>

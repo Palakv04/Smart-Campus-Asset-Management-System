@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useAppState } from '../../context/AppContext';
 import Modal from '../common/Modal';
 import {
   ASSET_CATEGORIES,
   ASSET_CONDITIONS,
-  ASSET_DEPARTMENTS,
   ASSET_STATUSES,
 } from '../../utils/assetHelpers';
 
@@ -19,6 +19,7 @@ export default function AssetFormModal({
   initialAsset = null,
   nextAssetId = 'AST-2042',
 }) {
+  const { departments } = useAppState();
   const isEditing = Boolean(initialAsset);
   const [imagePreview, setImagePreview] = useState({ name: '', url: '' });
 
@@ -138,8 +139,8 @@ export default function AssetFormModal({
             brand: data.brand.trim(),
             model: data.model.trim(),
             serial: data.serial.trim().toUpperCase(),
-            cost: data.cost.trim() || '—',
-            warranty: data.warranty || '—',
+            cost: data.cost.trim() || '',
+            warranty: data.warranty || '',
             location: data.location.trim(),
             description: data.description.trim() || 'No additional notes.',
             imageName: imagePreview.name || 'No image attached',
@@ -327,9 +328,9 @@ export default function AssetFormModal({
               {...register('dept', { required: 'Please select a department.' })}
             >
               <option value="">Select dept</option>
-              {ASSET_DEPARTMENTS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
+              {departments.map((d) => (
+                <option key={d._id || d.id || d.code} value={d.code}>
+                  {d.code} — {d.name}
                 </option>
               ))}
             </select>

@@ -24,15 +24,25 @@ const SETTINGS_TABS = [
 export default function SystemSettings() {
   const {
     currentUser,
-    setCurrentUser,
     systemSettings,
     setSystemSettings,
+    updateSystemSettings,
+    updateProfile,
+    changePassword,
     notificationPreferences,
     setNotificationPreferences,
   } = useAppState();
   const toast = useToast();
 
-  const [activeTab, setActiveTab] = useState('general');
+  const isSuperAdmin = currentUser?.role === 'Super Admin';
+  const visibleTabs = SETTINGS_TABS.filter((tab) => {
+    if (['general', 'roles', 'assets', 'security'].includes(tab.key)) {
+      return isSuperAdmin;
+    }
+    return true;
+  });
+
+  const [activeTab, setActiveTab] = useState(isSuperAdmin ? 'general' : 'profile');
   const [logoName, setLogoName] = useState('');
 
   const [generalForm, setGeneralForm] = useState({
@@ -63,7 +73,7 @@ export default function SystemSettings() {
 
   const [twoFaConfirmOpen, setTwoFaConfirmOpen] = useState(false);
 
-  const handleSaveGeneral = (e) => {
+  const handleSaveGeneral = async (e) => {
     e.preventDefault();
     const errs = {};
     if (!generalForm.institutionName.trim()) {
@@ -77,26 +87,36 @@ export default function SystemSettings() {
       toast.error('Please fix the highlighted fields.');
       return;
     }
-    setSystemSettings((prev) => ({ ...prev, ...generalForm }));
-    toast.success('General settings saved successfully.');
+    try {
+      if (updateSystemSettings) {
+        await updateSystemSettings(generalForm);
+      } else {
+        setSystemSettings((prev) => ({ ...prev, ...generalForm }));
+      }
+      toast.success('General settings saved successfully.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to save settings');
+    }
   };
 
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
-    if (!profileForm.name.trim() || !profileForm.email.includes('@')) {
-      toast.error('Admin name and valid email are required.');
+    if (!profileForm.name.trim()) {
+      toast.error('Name is required.');
       return;
     }
-    setCurrentUser((prev) => ({
-      ...prev,
-      name: profileForm.name.trim(),
-      email: profileForm.email.trim(),
-      phone: profileForm.phone.trim(),
-    }));
-    toast.success('Profile settings updated.');
+    try {
+      await updateProfile({
+        name: profileForm.name.trim(),
+        phone: profileForm.phone.trim(),
+      });
+      toast.success('Profile settings saved to your account.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to save profile');
+    }
   };
 
-  const handlePasswordSubmit = (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     if (!pwForm.current) {
       setPwError('Current password is required.');
@@ -111,16 +131,35 @@ export default function SystemSettings() {
       return;
     }
     setPwError('');
-    setPasswordModalOpen(false);
-    setPwForm({ current: '', next: '', confirm: '' });
-    toast.success('Password updated (UI demo mode).');
+    try {
+      await changePassword({
+        currentPassword: pwForm.current,
+        newPassword: pwForm.next,
+      });
+      setPasswordModalOpen(false);
+      setPwForm({ current: '', next: '', confirm: '' });
+      toast.success('Password updated securely.');
+    } catch (err) {
+      setPwError(err.response?.data?.message || err.message || 'Failed to change password');
+    }
   };
 
-  const handleConfirmTwoFa = () => {
-    const nextVal = !systemSettings.twoFactorEnabled;
-    setSystemSettings((prev) => ({ ...prev, twoFactorEnabled: nextVal }));
-    setTwoFaConfirmOpen(false);
-    toast.success(`Two-Factor Authentication ${nextVal ? 'enabled' : 'disabled'}.`);
+  const handleConfirmTwoFa = async () => {
+    const nextVal = !Boolean(systemSettings?.security?.twoFactorEnabled ?? systemSettings.twoFactorEnabled);
+    try {
+      if (isSuperAdmin && updateSystemSettings) {
+        await updateSystemSettings({ security: { twoFactorEnabled: nextVal } });
+      }
+      setSystemSettings((prev) => ({
+        ...prev,
+        twoFactorEnabled: nextVal,
+        security: { ...(prev.security || {}), twoFactorEnabled: nextVal },
+      }));
+      setTwoFaConfirmOpen(false);
+      toast.success(`2FA policy flag ${nextVal ? 'enabled' : 'disabled'} in system settings.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to update 2FA policy');
+    }
   };
 
   return (
@@ -149,7 +188,7 @@ export default function SystemSettings() {
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-5 items-start">
         <aside className="xl:col-span-1 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-3 shadow-xs">
           <nav aria-label="Settings Categories" className="flex flex-col gap-1">
-            {SETTINGS_TABS.map((tab) => {
+            {visibleTabs.map((tab) => {
               const isActive = activeTab === tab.key;
               return (
                 <button
@@ -528,7 +567,18 @@ export default function SystemSettings() {
               <div className="flex justify-end pt-3 border-t border-light-outline-variant">
                 <button
                   type="button"
-                  onClick={() => toast.success('Notification settings synchronized.')}
+                  onClick={async () => {
+                    try {
+                      if (isSuperAdmin && updateSystemSettings) {
+                        await updateSystemSettings({ notificationPreferences });
+                        toast.success('Notification settings saved to MongoDB.');
+                      } else {
+                        toast.success('Notification preferences updated for session.');
+                      }
+                    } catch (err) {
+                      toast.error(err.response?.data?.message || err.message || 'Failed to save preferences');
+                    }
+                  }}
                   className="h-9 px-4 rounded-md bg-light-primary text-light-on-primary font-label text-label-md"
                 >
                   Save Changes
@@ -609,9 +659,17 @@ export default function SystemSettings() {
               <div className="flex justify-end pt-3 border-t border-light-outline-variant">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSystemSettings((p) => ({ ...p, ...assetConfigForm }));
-                    toast.success('Asset configuration saved.');
+                  onClick={async () => {
+                    try {
+                      if (updateSystemSettings) {
+                        await updateSystemSettings(assetConfigForm);
+                      } else {
+                        setSystemSettings((p) => ({ ...p, ...assetConfigForm }));
+                      }
+                      toast.success('Asset configuration saved.');
+                    } catch (err) {
+                      toast.error(err.response?.data?.message || err.message || 'Failed to save configuration');
+                    }
                   }}
                   className="h-9 px-4 rounded-md bg-light-primary text-light-on-primary font-label text-label-md"
                 >
@@ -670,15 +728,15 @@ export default function SystemSettings() {
               <div className="flex items-center justify-between gap-3 p-3.5 rounded-md bg-light-surface-container-low border border-light-outline-variant">
                 <div>
                   <p className="font-title text-title-sm text-light-on-surface">
-                    Two-Factor Authentication (2FA)
+                    Two-Factor Authentication Policy Flag
                   </p>
                   <p className="font-body text-body-sm text-light-on-surface-variant">
-                    Require authenticator verification for Super Admin sign-ins
+                    Persist organization-wide 2FA policy preference (TOTP challenge not yet enforced on sign-in)
                   </p>
                 </div>
                 <input
                   type="checkbox"
-                  checked={systemSettings.twoFactorEnabled}
+                  checked={Boolean(systemSettings.security?.twoFactorEnabled ?? systemSettings.twoFactorEnabled)}
                   onChange={() => setTwoFaConfirmOpen(true)}
                   className="w-4 h-4 rounded border-light-outline text-light-primary cursor-pointer"
                 />
@@ -686,33 +744,32 @@ export default function SystemSettings() {
 
               <div>
                 <p className="font-title text-title-sm text-light-on-surface mb-2">
-                  Recent Login Activity
+                  Current Authenticated Session
                 </p>
                 <div className="rounded-md border border-light-outline-variant overflow-hidden">
                   <table className="w-full text-left border-collapse">
                     <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
                       <tr>
                         <th className="px-3 py-2 font-label text-label-sm text-light-on-surface-variant">
-                          Device
+                          Account
                         </th>
                         <th className="px-3 py-2 font-label text-label-sm text-light-on-surface-variant">
-                          IP Address
+                          Role
                         </th>
                         <th className="px-3 py-2 font-label text-label-sm text-light-on-surface-variant">
-                          Timestamp
+                          Last Sign-In
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-light-outline-variant font-body text-body-sm">
                       <tr>
-                        <td className="px-3 py-2">Chrome · Windows Workstation</td>
-                        <td className="px-3 py-2 font-mono">10.24.18.105</td>
-                        <td className="px-3 py-2 tabular-nums">25 Nov 2026 · 08:30 AM</td>
-                      </tr>
-                      <tr>
-                        <td className="px-3 py-2">Edge · Admin Office PC</td>
-                        <td className="px-3 py-2 font-mono">10.24.18.42</td>
-                        <td className="px-3 py-2 tabular-nums">24 Nov 2026 · 05:12 PM</td>
+                        <td className="px-3 py-2">{currentUser?.email || 'Authenticated User'}</td>
+                        <td className="px-3 py-2 font-mono">{currentUser?.role || '—'}</td>
+                        <td className="px-3 py-2 tabular-nums">
+                          {currentUser?.lastLoginAt
+                            ? new Date(currentUser.lastLoginAt).toLocaleString()
+                            : 'Active Session'}
+                        </td>
                       </tr>
                     </tbody>
                   </table>
@@ -722,7 +779,22 @@ export default function SystemSettings() {
               <div className="flex justify-end pt-3 border-t border-light-outline-variant">
                 <button
                   type="button"
-                  onClick={() => toast.success('Security policy preferences saved.')}
+                  onClick={async () => {
+                    try {
+                      if (isSuperAdmin && updateSystemSettings) {
+                        await updateSystemSettings({
+                          security: {
+                            passwordPolicy: systemSettings.security?.passwordPolicy || systemSettings.passwordPolicy || 'strong',
+                            sessionTimeoutMinutes: Number(systemSettings.security?.sessionTimeoutMinutes || systemSettings.sessionTimeout || 60),
+                            twoFactorEnabled: Boolean(systemSettings.security?.twoFactorEnabled ?? systemSettings.twoFactorEnabled),
+                          },
+                        });
+                        toast.success('Security policies saved to MongoDB.');
+                      }
+                    } catch (err) {
+                      toast.error(err.response?.data?.message || err.message || 'Failed to save security policies');
+                    }
+                  }}
                   className="h-9 px-4 rounded-md bg-light-primary text-light-on-primary font-label text-label-md"
                 >
                   Save Changes
@@ -790,7 +862,24 @@ export default function SystemSettings() {
               <div className="flex justify-end pt-3 border-t border-light-outline-variant">
                 <button
                   type="button"
-                  onClick={() => toast.success('Appearance preferences saved.')}
+                  onClick={async () => {
+                    try {
+                      if (isSuperAdmin && updateSystemSettings) {
+                        await updateSystemSettings({
+                          appearance: {
+                            theme: systemSettings.theme || 'light',
+                            sidebarPref: systemSettings.sidebarPref || 'expanded',
+                            density: systemSettings.density || 'comfortable',
+                          },
+                        });
+                        toast.success('Appearance preferences saved to MongoDB.');
+                      } else {
+                        toast.success('Appearance preferences updated for session.');
+                      }
+                    } catch (err) {
+                      toast.error(err.response?.data?.message || err.message || 'Failed to save appearance');
+                    }
+                  }}
                   className="h-9 px-4 rounded-md bg-light-primary text-light-on-primary font-label text-label-md"
                 >
                   Save Changes

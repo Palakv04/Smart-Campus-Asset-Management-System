@@ -104,22 +104,36 @@ const REPORT_TEMPLATES = [
  * and live AppContext datasets.
  */
 export default function AnalyticsReports() {
-  const { assets, assignments, maintenanceRequests, currentUser } = useAppState();
+  const { assets, assignments, maintenanceRequests, departments, currentUser } = useAppState();
   const toast = useToast();
 
   const [dateRange, setDateRange] = useState('1y');
   const [deptFilter, setDeptFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [recentReports, setRecentReports] = useState(INITIAL_REPORTS);
+  const [recentReports, setRecentReports] = useState([]);
   const [previewReportTitle, setPreviewReportTitle] = useState(null);
 
+  const deptCodes = useMemo(
+    () => departments.map((d) => d.code).filter(Boolean),
+    [departments]
+  );
+
   const filteredAssets = useMemo(() => {
+    const cutoff =
+      dateRange === '30d'
+        ? new Date(Date.now() - 30 * 86400000)
+        : dateRange === '90d'
+          ? new Date(Date.now() - 90 * 86400000)
+          : new Date(Date.now() - 365 * 86400000);
+
     return assets.filter((a) => {
       const matchesDept = deptFilter === 'all' || a.dept === deptFilter;
       const matchesCat = categoryFilter === 'all' || a.category === categoryFilter;
-      return matchesDept && matchesCat;
+      const d = new Date(a.purchaseDate || a.createdAt || Date.now());
+      const matchesDate = Number.isNaN(d.getTime()) || d >= cutoff;
+      return matchesDept && matchesCat && matchesDate;
     });
-  }, [assets, deptFilter, categoryFilter]);
+  }, [assets, deptFilter, categoryFilter, dateRange]);
 
   const filteredAssignments = useMemo(() => {
     const assetIds = new Set(filteredAssets.map((a) => a.id));
@@ -146,7 +160,7 @@ export default function AnalyticsReports() {
     const utilization = totalAssets ? Math.round((assignedCount / totalAssets) * 100) : 0;
 
     const totalCost = filteredMaintenance.reduce((sum, r) => {
-      const numeric = Number(String(r.actualCost || r.estimatedCost || r.cost || '0').replace(/[^\d.]/g, '')) || 0;
+      const numeric = Number(String(r.repairCost ?? r.actualCost ?? r.estimatedCost ?? r.cost ?? '0').replace(/[^\d.]/g, '')) || 0;
       return sum + numeric;
     }, 0);
 
@@ -167,28 +181,32 @@ export default function AnalyticsReports() {
   }, [filteredAssets]);
 
   const deptChartData = useMemo(() => {
-    const scale = dateRange === '30d' ? 0.85 : 1;
     const map = {};
     filteredAssets.forEach((a) => {
-      map[a.dept] = (map[a.dept] || 0) + 1;
+      const code = a.dept || 'OTHER';
+      map[code] = (map[code] || 0) + 1;
     });
-    return Object.entries(map).map(([dept, count]) => ({
+    return Object.entries(map).map(([dept, assetsCount]) => ({
       dept,
-      assets: Math.max(1, Math.round(count * scale)),
+      assets: assetsCount,
     }));
-  }, [filteredAssets, dateRange]);
+  }, [filteredAssets]);
 
-  const acquisitionTrendData = useMemo(
-    () => [
-      { month: 'Jun', added: dateRange === '30d' ? 12 : 45 },
-      { month: 'Jul', added: dateRange === '30d' ? 18 : 78 },
-      { month: 'Aug', added: dateRange === '30d' ? 24 : 120 },
-      { month: 'Sep', added: dateRange === '30d' ? 16 : 92 },
-      { month: 'Oct', added: dateRange === '30d' ? 20 : 64 },
-      { month: 'Nov', added: filteredAssets.length },
-    ],
-    [dateRange, filteredAssets.length]
-  );
+  const acquisitionTrendData = useMemo(() => {
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const map = {};
+    filteredAssets.forEach((a) => {
+      const d = new Date(a.purchaseDate || a.createdAt || Date.now());
+      const label = Number.isNaN(d.getTime())
+        ? 'Current'
+        : `${monthNames[d.getMonth()]} ${String(d.getFullYear()).slice(-2)}`;
+      map[label] = (map[label] || 0) + 1;
+    });
+    const entries = Object.entries(map);
+    return entries.length > 0
+      ? entries.map(([month, added]) => ({ month, added }))
+      : [{ month: 'Current', added: 0 }];
+  }, [filteredAssets]);
 
   const conditionChartData = useMemo(() => {
     const map = {};
@@ -198,21 +216,21 @@ export default function AnalyticsReports() {
     return Object.entries(map).map(([name, value]) => ({ name, value }));
   }, [filteredAssets]);
 
-  const maintenanceTrendData = useMemo(
-    () => [
-      { month: 'Jun', reported: 18, completed: 15 },
-      { month: 'Jul', reported: 24, completed: 22 },
-      { month: 'Aug', reported: 21, completed: 19 },
-      { month: 'Sep', reported: 29, completed: 26 },
-      { month: 'Oct', reported: 22, completed: 20 },
-      {
-        month: 'Nov',
-        reported: filteredMaintenance.length,
-        completed: filteredMaintenance.filter((r) => r.status === 'Completed').length,
-      },
-    ],
-    [filteredMaintenance]
-  );
+  const maintenanceTrendData = useMemo(() => {
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const map = {};
+    filteredMaintenance.forEach((r) => {
+      const d = new Date(r.reportedDate || r.createdAt || Date.now());
+      const label = Number.isNaN(d.getTime())
+        ? 'Current'
+        : `${monthNames[d.getMonth()]} ${String(d.getFullYear()).slice(-2)}`;
+      if (!map[label]) map[label] = { month: label, reported: 0, completed: 0 };
+      map[label].reported += 1;
+      if (r.status === 'Completed') map[label].completed += 1;
+    });
+    const values = Object.values(map);
+    return values.length > 0 ? values : [{ month: 'Current', reported: 0, completed: 0 }];
+  }, [filteredMaintenance]);
 
   const assignmentStatusData = useMemo(() => {
     return [
@@ -236,14 +254,15 @@ export default function AnalyticsReports() {
   }, [filteredAssignments]);
 
   const departmentSummaryRows = useMemo(() => {
-    return ASSET_DEPARTMENTS.filter((d) => deptFilter === 'all' || d === deptFilter).map((dept) => {
+    const activeDeptCodes = deptCodes.length > 0 ? deptCodes : Array.from(new Set(filteredAssets.map((a) => a.dept).filter(Boolean)));
+    return activeDeptCodes.filter((d) => deptFilter === 'all' || d === deptFilter).map((dept) => {
       const deptAssets = filteredAssets.filter((a) => a.dept === dept);
       const assigned = deptAssets.filter((a) => a.status === 'Assigned').length;
       const util = deptAssets.length ? Math.round((assigned / deptAssets.length) * 100) : 0;
       const maintCost = filteredMaintenance
         .filter((r) => r.dept === dept)
         .reduce((sum, r) => {
-          const val = Number(String(r.actualCost || r.estimatedCost || r.cost || '0').replace(/[^\d.]/g, '')) || 0;
+          const val = Number(String(r.repairCost ?? r.actualCost ?? r.estimatedCost ?? r.cost ?? '0').replace(/[^\d.]/g, '')) || 0;
           return sum + val;
         }, 0);
       return {
@@ -253,15 +272,15 @@ export default function AnalyticsReports() {
         maintCost: `₹${maintCost.toLocaleString('en-IN')}`,
       };
     });
-  }, [filteredAssets, filteredMaintenance, deptFilter]);
+  }, [deptCodes, filteredAssets, filteredMaintenance, deptFilter]);
 
   const handleGenerateCustomReport = () => {
     const scope = deptFilter === 'all' ? 'Campus-Wide' : deptFilter;
     const newReport = {
       name: `${scope} Summary Report`,
       type: 'Department-wise Asset Report',
-      date: '2026-11-25',
-      by: currentUser.name,
+      date: new Date().toISOString().slice(0, 10),
+      by: currentUser?.name || 'Administrator',
     };
     setRecentReports((prev) => [newReport, ...prev]);
     setPreviewReportTitle(newReport.name);
@@ -426,7 +445,7 @@ export default function AnalyticsReports() {
               className="h-9 px-3 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface"
             >
               <option value="all">All Departments</option>
-              {ASSET_DEPARTMENTS.map((d) => (
+              {(deptCodes.length > 0 ? deptCodes : ASSET_DEPARTMENTS).map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>

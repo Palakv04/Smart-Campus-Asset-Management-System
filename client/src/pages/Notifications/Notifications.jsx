@@ -102,15 +102,23 @@ export default function Notifications() {
     setCurrentPage(1);
   };
 
-  const handleMarkAllRead = () => {
-    markAllNotificationsRead();
-    toast.success('All notifications marked as read.');
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllNotificationsRead();
+      toast.success('All notifications marked as read.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to mark notifications read');
+    }
   };
 
-  const handleConfirmClearAll = () => {
-    clearAllNotifications();
-    setClearConfirmOpen(false);
-    toast.success('Cleared all notifications.');
+  const handleConfirmClearAll = async () => {
+    try {
+      await clearAllNotifications();
+      setClearConfirmOpen(false);
+      toast.success('Cleared all permitted notifications from your feed.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to clear notifications');
+    }
   };
 
   const handlePrefToggle = (key, label) => {

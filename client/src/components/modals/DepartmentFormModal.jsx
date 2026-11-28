@@ -1,21 +1,24 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
+import { useAppState } from '../../context/AppContext';
 import Modal from '../common/Modal';
-
-const HOD_OPTIONS = [
-  'Dr. Ananya Kulkarni',
-  'Prof. Vikram Nair',
-  'Dr. Meera Iyer',
-  'Prof. Sanjay Patil',
-  'Dr. Kavita Deshmukh',
-  'Prof. Rajesh Verma',
-];
 
 /**
  * Add / Edit Department modal with React Hook Form validation matching Stitch markup.
  */
 export default function DepartmentFormModal({ isOpen, onClose, onSubmit, initialDept = null }) {
+  const { users } = useAppState();
   const isEditing = Boolean(initialDept);
+
+  const hodCandidates = useMemo(
+    () =>
+      users.filter(
+        (u) =>
+          u.status !== 'Inactive' &&
+          ['Super Admin', 'Department Admin', 'Faculty'].includes(u.role)
+      ),
+    [users]
+  );
 
   const {
     register,
@@ -34,25 +37,31 @@ export default function DepartmentFormModal({ isOpen, onClose, onSubmit, initial
 
   useEffect(() => {
     if (isOpen) {
+      const existingHodId =
+        initialDept?.hodId ||
+        (typeof initialDept?.rawHod === 'object' ? initialDept.rawHod?._id : '') ||
+        hodCandidates.find((u) => u.name === initialDept?.hod)?._id ||
+        '';
+
       reset(
         initialDept
           ? {
-              name: initialDept.name,
-              code: initialDept.code,
-              hod: initialDept.hod,
-              status: initialDept.status,
-              description: initialDept.description,
+              name: initialDept.name || '',
+              code: initialDept.code || '',
+              hod: existingHodId,
+              status: initialDept.status || 'Active',
+              description: initialDept.description || '',
             }
           : {
               name: '',
               code: '',
-              hod: '',
+              hod: hodCandidates[0]?._id || '',
               status: 'Active',
               description: '',
             }
       );
     }
-  }, [isOpen, initialDept, reset]);
+  }, [isOpen, initialDept, hodCandidates, reset]);
 
   const inputCls =
     'w-full px-3 py-2 rounded bg-light-surface-container-low border border-light-outline-variant text-body-sm font-body text-light-on-surface placeholder:text-light-outline focus:outline-none focus:ring-2 focus:ring-light-primary focus:border-light-primary';
@@ -153,12 +162,12 @@ export default function DepartmentFormModal({ isOpen, onClose, onSubmit, initial
             <select
               id="field-dept-hod"
               className={inputCls}
-              {...register('hod', { required: 'Please select a Head of Department.' })}
+              {...register('hod')}
             >
-              <option value="">Select HOD</option>
-              {HOD_OPTIONS.map((hod) => (
-                <option key={hod} value={hod}>
-                  {hod}
+              <option value="">Unassigned / Select HOD</option>
+              {hodCandidates.map((u) => (
+                <option key={u._id || u.id} value={u._id || u.id}>
+                  {u.name} ({u.role})
                 </option>
               ))}
             </select>

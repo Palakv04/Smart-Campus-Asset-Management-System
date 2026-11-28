@@ -7,6 +7,17 @@ import cors from 'cors';
 import { Server as SocketIOServer } from 'socket.io';
 import { connectDB } from './config/db.js';
 import healthRoutes from './routes/healthRoutes.js';
+import authRoutes from './routes/authRoutes.js';
+import departmentRoutes from './routes/departmentRoutes.js';
+import userRoutes from './routes/userRoutes.js';
+import assetRoutes from './routes/assetRoutes.js';
+import assignmentRoutes from './routes/assignmentRoutes.js';
+import maintenanceRoutes from './routes/maintenanceRoutes.js';
+import historyRoutes from './routes/historyRoutes.js';
+import noticeRoutes from './routes/noticeRoutes.js';
+import screenRoutes from './routes/screenRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
+import settingsRoutes from './routes/settingsRoutes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorMiddleware.js';
 
 dotenv.config();
@@ -32,6 +43,17 @@ export function createApp() {
   app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
   app.use('/api/health', healthRoutes);
+  app.use('/api/auth', authRoutes);
+  app.use('/api/departments', departmentRoutes);
+  app.use('/api/users', userRoutes);
+  app.use('/api/assets', assetRoutes);
+  app.use('/api/assignments', assignmentRoutes);
+  app.use('/api/maintenance', maintenanceRoutes);
+  app.use('/api/history', historyRoutes);
+  app.use('/api/notices', noticeRoutes);
+  app.use('/api/display-screens', screenRoutes);
+  app.use('/api/notifications', notificationRoutes);
+  app.use('/api/settings', settingsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

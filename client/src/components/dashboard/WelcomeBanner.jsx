@@ -1,20 +1,33 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAppState } from '../../context/AppContext';
 import campusBanner from '../../assets/campus-banner.jpg';
 
-const QUICK_ACTIONS = [
-  { label: 'Add New Asset', icon: 'add_circle', path: '/assets', primary: true },
-  { label: 'Add User', icon: 'person_add', path: '/users', primary: false },
-  { label: 'Create Notice', icon: 'edit_notifications', path: '/notices', primary: false },
-  { label: 'View Reports', icon: 'assessment', path: '/analytics', primary: false },
+const ALL_QUICK_ACTIONS = [
+  { label: 'Add New Asset', icon: 'add_circle', path: '/assets', primary: true, roles: ['Super Admin', 'Department Admin'] },
+  { label: 'Browse Assets', icon: 'inventory_2', path: '/assets', primary: true, roles: ['Faculty', 'Student'] },
+  { label: 'Add User', icon: 'person_add', path: '/users', primary: false, roles: ['Super Admin', 'Department Admin'] },
+  { label: 'Create Notice', icon: 'edit_notifications', path: '/notices', primary: false, roles: ['Super Admin', 'Department Admin', 'Faculty'] },
+  { label: 'QR Scanner', icon: 'qr_code_scanner', path: '/qr-tracking', primary: false, roles: ['Faculty', 'Student'] },
+  { label: 'View Reports', icon: 'assessment', path: '/analytics', primary: false, roles: ['Super Admin', 'Department Admin'] },
+  { label: 'Campus Notices', icon: 'campaign', path: '/notices', primary: false, roles: ['Student'] },
 ];
 
 /**
- * Top welcome banner with formatted date, campus quick actions, and architectural image.
+ * Top welcome banner with formatted date, role-aware quick actions, and architectural image.
  */
 export default function WelcomeBanner() {
   const navigate = useNavigate();
+  const { currentUser } = useAppState();
   const [bannerError, setBannerError] = useState(false);
+
+  const userRole = currentUser?.role || 'Student';
+  const displayName = currentUser?.name || 'Campus User';
+
+  const quickActions = useMemo(
+    () => ALL_QUICK_ACTIONS.filter((a) => a.roles.includes(userRole)),
+    [userRole]
+  );
 
   const now = new Date();
   const hour = now.getHours();
@@ -39,7 +52,7 @@ export default function WelcomeBanner() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-primary-container/70 text-light-on-primary-container border border-light-primary/15 font-label text-label-sm">
                 <span className="w-1.5 h-1.5 rounded-full bg-light-primary animate-pulse" />
-                Live Campus Command
+                {userRole} Portal
               </span>
               <span className="inline-flex items-center gap-1.5 text-light-on-surface-variant font-label text-label-md">
                 <span className="material-symbols-outlined text-[15px] text-light-primary" aria-hidden="true">
@@ -49,15 +62,17 @@ export default function WelcomeBanner() {
               </span>
             </div>
             <h2 className="font-headline text-headline-lg sm:text-[26px] text-light-on-surface text-balance tracking-tight">
-              {greeting}, Super Admin!
+              {greeting}, {displayName}!
             </h2>
             <p className="font-body text-body-md text-light-on-surface-variant text-pretty max-w-prose">
-              Real-time overview of campus assets, department allocations, maintenance queues, and notices.
+              {userRole === 'Super Admin' || userRole === 'Department Admin'
+                ? 'Real-time overview of campus assets, department allocations, maintenance queues, and notices.'
+                : 'Overview of your authorized campus assets, assignments, and official notices.'}
             </p>
           </div>
 
           <div className="pt-2 flex flex-wrap items-center gap-2.5">
-            {QUICK_ACTIONS.map((action) => (
+            {quickActions.map((action) => (
               <button
                 key={action.label}
                 type="button"

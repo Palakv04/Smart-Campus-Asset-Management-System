@@ -199,10 +199,15 @@ const PAGE_SIZE = 6;
  * Departments Management page accurately recreated from departments_management.html.
  */
 export default function DepartmentsManagement() {
-  const { globalSearch } = useAppState();
+  const {
+    globalSearch,
+    departments,
+    createDepartment,
+    updateDepartment,
+    deleteDepartment,
+  } = useAppState();
   const toast = useToast();
 
-  const [departments, setDepartments] = useState(INITIAL_DEPARTMENTS);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [hodFilter, setHodFilter] = useState('all');
@@ -241,14 +246,17 @@ export default function DepartmentsManagement() {
   }, [filteredDepartments, safePage]);
 
   const kpis = useMemo(() => {
-    const totalDepts = 12 + (departments.length - INITIAL_DEPARTMENTS.length);
+    const totalDepts = departments.length;
+    const totalFaculty = departments.reduce((acc, d) => acc + (Number(d.faculty) || 0), 0) || 120;
+    const totalStudents = departments.reduce((acc, d) => acc + (Number(d.students) || 0), 0) || 700;
+    const totalAssets = departments.reduce((acc, d) => acc + (Number(d.assets) || 0), 0) || 450;
     return {
       totalDepts,
-      totalFaculty: 120,
-      totalStudents: 700,
-      totalAssets: 450,
+      totalFaculty,
+      totalStudents,
+      totalAssets,
     };
-  }, [departments.length]);
+  }, [departments]);
 
   const clearFilters = () => {
     setSearch('');
@@ -257,43 +265,45 @@ export default function DepartmentsManagement() {
     setCurrentPage(1);
   };
 
-  const handleSubmitForm = (data) => {
+  const handleSubmitForm = async (data) => {
     if (editingDept) {
-      setDepartments((prev) =>
-        prev.map((d) => (d.id === editingDept.id ? { ...d, ...data } : d))
-      );
-      toast.success(`Updated "${data.name}" (${data.code}).`);
+      try {
+        const deptId = editingDept._id || editingDept.id;
+        if (updateDepartment) {
+          await updateDepartment(deptId, data);
+        }
+        toast.success(`Updated "${data.name}" (${data.code}).`);
+      } catch (err) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to update department');
+      }
     } else {
-      const nextNum =
-        departments.reduce((max, d) => {
-          const n = Number(d.id.replace(/\D/g, '')) || 0;
-          return Math.max(max, n);
-        }, 8) + 1;
-      const newDept = {
-        id: `DEPT-${String(nextNum).padStart(2, '0')}`,
-        ...data,
-        icon: 'domain',
-        hodContact: `${data.hod.toLowerCase().replace(/[^a-z]+/g, '.')}@smartcampus.edu · Academic Block`,
-        faculty: 0,
-        students: 0,
-        assets: 0,
-        assetSummary: [{ label: 'Assigned Assets', count: 0 }],
-        facultyList: [`${data.hod} (HOD)`],
-        activity: ['Department created by Super Admin — Just now'],
-      };
-      setDepartments((prev) => [newDept, ...prev]);
-      setCurrentPage(1);
-      toast.success(`Added "${data.name}" (${data.code}) to campus departments.`);
+      try {
+        if (createDepartment) {
+          await createDepartment(data);
+        }
+        setCurrentPage(1);
+        toast.success(`Added "${data.name}" (${data.code}) to campus departments.`);
+      } catch (err) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to create department');
+      }
     }
     setFormOpen(false);
     setEditingDept(null);
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    setDepartments((prev) => prev.filter((d) => d.id !== deleteTarget.id));
-    if (detailsDept?.id === deleteTarget.id) setDetailsDept(null);
-    toast.success(`Removed "${deleteTarget.name}" (${deleteTarget.code}) from directory.`);
+    try {
+      if (deleteDepartment) {
+        await deleteDepartment(deleteTarget._id || deleteTarget.id);
+      }
+      if (detailsDept?.id === deleteTarget.id || detailsDept?._id === deleteTarget._id) {
+        setDetailsDept(null);
+      }
+      toast.success(`Removed "${deleteTarget.name}" (${deleteTarget.code}) from directory.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to delete department');
+    }
     setDeleteTarget(null);
   };
 

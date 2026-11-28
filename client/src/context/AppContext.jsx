@@ -1,79 +1,50 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { INITIAL_ASSETS } from '../utils/assetHelpers';
-import { INITIAL_ASSIGNMENTS } from '../utils/assignmentHelpers';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import api from '../services/api';
+import assetService from '../services/assetService';
+import assignmentService from '../services/assignmentService';
+import maintenanceService from '../services/maintenanceService';
+import historyService from '../services/historyService';
+import noticeService from '../services/noticeService';
+import displayScreenService from '../services/displayScreenService';
+import notificationService from '../services/notificationService';
+import departmentService from '../services/departmentService';
+import userService from '../services/userService';
+import settingsService from '../services/settingsService';
+
 import {
-  ACTIVE_MAINTENANCE_STATUSES,
-  INITIAL_MAINTENANCE_REQUESTS,
-  INITIAL_PREVENTIVE_SCHEDULES,
-  formatMaintenanceCost,
-  isValidMaintenanceTransition,
-} from '../utils/maintenanceHelpers';
-import {
-  INITIAL_HISTORY_EVENTS,
-  buildHistoryDedupeKey,
-} from '../utils/historyHelpers';
-import {
-  INITIAL_NOTICES,
-  isNoticeDisplayable,
-} from '../utils/noticeHelpers';
-import {
-  INITIAL_DISPLAY_SCREENS,
-  INITIAL_PLAYLISTS,
-} from '../utils/displayScreenHelpers';
-import { INITIAL_NOTIFICATIONS } from '../utils/notificationHelpers';
+  adaptAsset,
+  adaptAssignment,
+  adaptMaintenanceTicket,
+  adaptNotice,
+  adaptDisplayScreen,
+  adaptNotification,
+  adaptDepartment,
+  adaptUser,
+  adaptHistoryEvent,
+} from '../utils/entityAdapters';
+
+import { ACTIVE_MAINTENANCE_STATUSES } from '../utils/maintenanceHelpers';
+import { isNoticeDisplayable } from '../utils/noticeHelpers';
 
 const AppContext = createContext(null);
 
-const INITIAL_HEADER_ALERTS = [
-  {
-    id: 'ALT-1',
-    title: 'High-Priority Ticket MNT-409',
-    description: 'Epson EB-X51 Projector lamp flicker in CSE LH-3 requires inspection.',
-    time: '12 mins ago',
-    unread: true,
-    path: '/maintenance',
-  },
-  {
-    id: 'ALT-2',
-    title: 'Cisco Switch Port 14 Link Drop',
-    description: 'MNT-406 flagged high priority by IT Cell.',
-    time: '38 mins ago',
-    unread: true,
-    path: '/maintenance',
-  },
-  {
-    id: 'ALT-3',
-    title: 'End-Semester Lab Asset Audit',
-    description: 'QR tag verification due across all labs before Nov 30, 2026.',
-    time: '2 hours ago',
-    unread: true,
-    path: '/notices',
-  },
-  {
-    id: 'ALT-4',
-    title: 'New Asset AST-1250 Registered',
-    description: 'Dell Latitude 5540 Laptop added to CSE AI & ML Lab, 304.',
-    time: 'Today, 09:40 AM',
-    unread: true,
-    path: '/assets',
-  },
-];
-
-/**
- * Shared client application state for global search, sidebar badges, current user,
- * and synchronized cross-module Assets, Assignments, and Maintenance workflows.
- */
 export function AppProvider({ children }) {
   const [globalSearch, setGlobalSearch] = useState('');
-  const [assets, setAssets] = useState(INITIAL_ASSETS);
-  const [assignments, setAssignments] = useState(INITIAL_ASSIGNMENTS);
-  const [maintenanceRequests, setMaintenanceRequests] = useState(INITIAL_MAINTENANCE_REQUESTS);
-  const [preventiveSchedules, setPreventiveSchedules] = useState(INITIAL_PREVENTIVE_SCHEDULES);
-  const [historyEvents, setHistoryEvents] = useState(INITIAL_HISTORY_EVENTS);
-  const [notices, setNotices] = useState(INITIAL_NOTICES);
-  const [displayScreens, setDisplayScreens] = useState(INITIAL_DISPLAY_SCREENS);
-  const [playlists, setPlaylists] = useState(INITIAL_PLAYLISTS);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+
+  // Domain state collections populated from backend
+  const [assets, setAssets] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [maintenanceRequests, setMaintenanceRequests] = useState([]);
+  const [preventiveSchedules, setPreventiveSchedules] = useState([]);
+  const [historyEvents, setHistoryEvents] = useState([]);
+  const [notices, setNotices] = useState([]);
+  const [displayScreens, setDisplayScreens] = useState([]);
+  const [playlists, setPlaylists] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [headerAlerts, setHeaderAlerts] = useState([]);
+
   const [notificationPreferences, setNotificationPreferences] = useState({
     email: true,
     inApp: true,
@@ -83,14 +54,13 @@ export function AppProvider({ children }) {
     screenOffline: true,
     dailyDigest: false,
   });
-  const [headerAlerts, setHeaderAlerts] = useState(INITIAL_HEADER_ALERTS);
-  const [currentUser, setCurrentUser] = useState({
-    name: 'Super Admin',
-    role: 'Super Admin',
-    subtitle: 'Administrator',
-    email: 'admin@smartcampus.edu',
-    phone: '+91 98450 11223',
-  });
+
+  const [currentUser, setCurrentUser] = useState(null);
+  const [rbac, setRbac] = useState({ scope: 'self', permissions: [] });
+  const [authLoading, setAuthLoading] = useState(true);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [dataError, setDataError] = useState(null);
+
   const [systemSettings, setSystemSettings] = useState({
     institutionName: 'Smart Campus Institute of Technology',
     timezone: 'IST',
@@ -110,6 +80,238 @@ export function AppProvider({ children }) {
     density: 'comfortable',
   });
 
+  const applyAuthenticatedSession = useCallback((userData, rbacData) => {
+    if (!userData) {
+      setCurrentUser(null);
+      setRbac({ scope: 'self', permissions: [] });
+      setAssets([]);
+      setAssignments([]);
+      setMaintenanceRequests([]);
+      setNotices([]);
+      setDisplayScreens([]);
+      setNotifications([]);
+      setDepartments([]);
+      setUsers([]);
+      setHistoryEvents([]);
+      return;
+    }
+    setCurrentUser({
+      ...userData,
+      subtitle: userData.subtitle || userData.role,
+    });
+    if (rbacData) {
+      setRbac(rbacData);
+    }
+  }, []);
+
+  // Fetch all live collections from backend
+  const loadAllData = useCallback(async () => {
+    setDataLoading(true);
+    setDataError(null);
+
+    try {
+      const results = await Promise.allSettled([
+        assetService.getAll({ limit: 100 }),
+        assignmentService.getAll({ limit: 100 }),
+        maintenanceService.getAll({ limit: 100 }),
+        noticeService.getAll({ limit: 100 }),
+        displayScreenService.getAll({ limit: 100 }),
+        notificationService.getAll({ limit: 100 }),
+        departmentService.getAll({ limit: 100 }),
+        userService.getAll({ limit: 100 }),
+        historyService.getAll({ limit: 100 }),
+        settingsService.get(),
+        maintenanceService.getPreventiveSchedules(),
+      ]);
+
+      const [
+        assetsRes,
+        assignmentsRes,
+        maintRes,
+        noticesRes,
+        screensRes,
+        notifsRes,
+        deptRes,
+        usersRes,
+        historyRes,
+        settingsRes,
+        preventiveRes,
+      ] = results;
+
+      if (assetsRes.status === 'fulfilled') {
+        const raw = assetsRes.value?.data || [];
+        setAssets(raw.map(adaptAsset));
+      }
+      if (assignmentsRes.status === 'fulfilled') {
+        const raw = assignmentsRes.value?.data || [];
+        setAssignments(raw.map(adaptAssignment));
+      }
+      if (maintRes.status === 'fulfilled') {
+        const raw = maintRes.value?.data || [];
+        setMaintenanceRequests(raw.map(adaptMaintenanceTicket));
+      }
+      if (noticesRes.status === 'fulfilled') {
+        const raw = noticesRes.value?.data || [];
+        setNotices(raw.map(adaptNotice));
+      }
+      if (screensRes.status === 'fulfilled') {
+        const raw = screensRes.value?.data || [];
+        setDisplayScreens(raw.map(adaptDisplayScreen));
+      }
+      if (notifsRes.status === 'fulfilled') {
+        const raw = notifsRes.value?.data?.notifications || [];
+        const adaptedNotifs = raw.map(adaptNotification);
+        setNotifications(adaptedNotifs);
+
+        // Derive header alerts from top notifications
+        setHeaderAlerts(
+          adaptedNotifs.slice(0, 5).map((n) => ({
+            id: n.id,
+            title: n.title,
+            description: n.desc || n.message,
+            time: n.time,
+            unread: !n.read,
+            path: n.relatedRoute || '/notifications',
+          }))
+        );
+      }
+      if (deptRes.status === 'fulfilled') {
+        const raw = deptRes.value?.data || [];
+        setDepartments(raw.map(adaptDepartment));
+      }
+      if (usersRes.status === 'fulfilled') {
+        const raw = usersRes.value?.data || [];
+        setUsers(raw.map(adaptUser));
+      }
+      if (historyRes.status === 'fulfilled') {
+        const raw = historyRes.value?.data || [];
+        setHistoryEvents(raw.map(adaptHistoryEvent));
+      }
+      if (settingsRes.status === 'fulfilled') {
+        const s = settingsRes.value?.data;
+        if (s) {
+          setSystemSettings((prev) => ({
+            ...prev,
+            ...s,
+            institutionName: s.institutionName || prev.institutionName,
+            timezone: s.timezone || prev.timezone,
+            contactEmail: s.contactEmail || prev.contactEmail,
+            contactPhone: s.contactPhone || prev.contactPhone,
+            assetPrefix: s.assetPrefix || prev.assetPrefix,
+          }));
+        }
+      }
+      if (preventiveRes?.status === 'fulfilled') {
+        const raw = preventiveRes.value?.data || [];
+        if (raw.length > 0) {
+          setPreventiveSchedules(
+            raw.map((s) => ({
+              ...s,
+              id: s._id || s.scheduleCode,
+              dept: s.department?.code || s.deptCode || 'All Campus',
+            }))
+          );
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load application data:', err);
+      setDataError(err.message || 'Error loading live campus data');
+    } finally {
+      setDataLoading(false);
+    }
+  }, []);
+
+  const hydrateSession = useCallback(async () => {
+    setAuthLoading(true);
+    try {
+      const res = await api.get('/auth/me');
+      const { user, rbac: userRbac } = res.data?.data || {};
+      applyAuthenticatedSession(user, userRbac);
+      if (user) {
+        await loadAllData();
+      }
+    } catch {
+      localStorage.removeItem('scams_token');
+      applyAuthenticatedSession(null, null);
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [applyAuthenticatedSession, loadAllData]);
+
+  useEffect(() => {
+    hydrateSession();
+  }, [hydrateSession]);
+
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      applyAuthenticatedSession(null, null);
+    };
+    window.addEventListener('scams:auth-expired', handleAuthExpired);
+    return () => window.removeEventListener('scams:auth-expired', handleAuthExpired);
+  }, [applyAuthenticatedSession]);
+
+  const loginUser = useCallback(
+    async ({ email, password }) => {
+      const res = await api.post('/auth/login', { email, password });
+      const { user, accessToken } = res.data?.data || {};
+      if (accessToken) {
+        localStorage.setItem('scams_token', accessToken);
+      }
+      try {
+        const meRes = await api.get('/auth/me');
+        const { user: freshUser, rbac: userRbac } = meRes.data?.data || {};
+        applyAuthenticatedSession(freshUser || user, userRbac);
+        await loadAllData();
+        return freshUser || user;
+      } catch {
+        applyAuthenticatedSession(user, null);
+        return user;
+      }
+    },
+    [applyAuthenticatedSession, loadAllData]
+  );
+
+  const registerUser = useCallback(
+    async ({ name, email, password, phone }) => {
+      const res = await api.post('/auth/register', { name, email, password, phone });
+      const { user, accessToken } = res.data?.data || {};
+      if (accessToken) {
+        localStorage.setItem('scams_token', accessToken);
+      }
+      try {
+        const meRes = await api.get('/auth/me');
+        const { user: freshUser, rbac: userRbac } = meRes.data?.data || {};
+        applyAuthenticatedSession(freshUser || user, userRbac);
+        await loadAllData();
+        return freshUser || user;
+      } catch {
+        applyAuthenticatedSession(user, null);
+        return user;
+      }
+    },
+    [applyAuthenticatedSession, loadAllData]
+  );
+
+  const logoutUser = useCallback(async () => {
+    try {
+      await api.post('/auth/logout');
+    } catch {
+      // Clear local session even if server cookie/token already expired
+    } finally {
+      localStorage.removeItem('scams_token');
+      applyAuthenticatedSession(null, null);
+    }
+  }, [applyAuthenticatedSession]);
+
+  const hasPermission = useCallback(
+    (permission) => {
+      if (!currentUser) return false;
+      const perms = rbac?.permissions || [];
+      return perms.includes('*') || perms.includes(permission);
+    },
+    [currentUser, rbac]
+  );
+
   const maintenanceCount = useMemo(
     () =>
       maintenanceRequests.filter((r) => ACTIVE_MAINTENANCE_STATUSES.includes(r.status)).length,
@@ -121,507 +323,645 @@ export function AppProvider({ children }) {
     [notifications]
   );
 
-  const addNotification = useCallback((payload) => {
-    if (!payload || !payload.title) return;
-    const now = new Date();
-    const createdAt = now.toISOString();
-    const timeLabel = `${now.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    })} · ${now.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })}`;
+  // --------------------------------------------------------------------------
+  // ASSET MUTATIONS
+  // --------------------------------------------------------------------------
+  const createAsset = useCallback(
+    async (payload) => {
+      // Find department ID if string code supplied
+      let deptId = payload.department;
+      if (!deptId || typeof deptId !== 'string' || deptId.length !== 24) {
+        const matchDept = departments.find((d) => d.code === payload.dept || d._id === payload.department);
+        if (matchDept) deptId = matchDept._id;
+      }
 
-    setNotifications((prev) => {
-      const dedupeMatch = prev.some(
-        (n) =>
-          n.title === payload.title &&
-          n.category === (payload.category || 'System Alerts') &&
-          (n.relatedId || '') === (payload.relatedId || '')
-      );
-      if (dedupeMatch) return prev;
-      const maxNum = prev.reduce((max, n) => {
-        const num = Number(String(n.id).replace(/\D/g, '')) || 0;
-        return Math.max(max, num);
-      }, 8);
-      const nextItem = {
-        id: `NTF-${String(maxNum + 1).padStart(3, '0')}`,
-        title: payload.title,
-        desc: payload.desc || '',
-        category: payload.category || 'System Alerts',
-        priority: payload.priority || 'Medium',
-        time: timeLabel,
-        createdAt,
-        read: false,
-        relatedId: payload.relatedId || '',
-        relatedRoute: payload.relatedRoute || '/notifications',
+      let backendCategory = payload.category || 'Desktops';
+      if (backendCategory === 'Computing') backendCategory = 'Desktops';
+      else if (
+        !['Laptops', 'Printers', 'Projectors', 'Desktops', 'Networking', 'Furniture', 'Lab Instruments', 'Display Screens', 'Other'].includes(
+          backendCategory
+        )
+      ) {
+        backendCategory = 'Other';
+      }
+
+      const suppliedCode = payload.assetCode || payload.id;
+      const validCode =
+        suppliedCode && typeof suppliedCode === 'string' && suppliedCode.startsWith('AST-') && suppliedCode.length < 20
+          ? suppliedCode
+          : `AST-${Date.now().toString().slice(-6)}`;
+
+      const body = {
+        assetCode: validCode,
+        name: payload.name,
+        category: backendCategory,
+        brand: payload.brand || '',
+        model: payload.model || '',
+        serialNumber: payload.serial || payload.serialNumber || undefined,
+        department: deptId,
+        location: {
+          building: payload.building || payload.location?.split(' ')[0] || 'Main Block',
+          floor: payload.floor || '',
+          room: payload.room || payload.location || 'General Store',
+        },
+        status: payload.status || 'Available',
+        condition: payload.condition || 'Good',
+        purchaseCost: Number(String(payload.cost || payload.purchaseCost || 0).replace(/[^\d.]/g, '')) || 0,
+        purchaseDate:
+          payload.purchaseDate && payload.purchaseDate !== '—' ? payload.purchaseDate : undefined,
+        warrantyExpiry:
+          (payload.warranty && payload.warranty !== '—' ? payload.warranty : undefined) ||
+          (payload.warrantyExpiry && payload.warrantyExpiry !== '—' ? payload.warrantyExpiry : undefined),
+        description: payload.description || '',
       };
-      return [nextItem, ...prev];
+
+      const res = await assetService.create(body);
+      const adapted = adaptAsset(res.data);
+      setAssets((prev) => [adapted, ...prev]);
+
+      // Refresh history events
+      historyService.getAll({ limit: 100 }).then((hRes) => {
+        if (hRes?.data) setHistoryEvents(hRes.data.map(adaptHistoryEvent));
+      });
+
+      return adapted;
+    },
+    [departments]
+  );
+
+  const updateAsset = useCallback(async (id, payload) => {
+    const targetId = payload._id || id;
+    const body = { ...payload };
+    if (typeof body.location === 'string') {
+      const parts = body.location.split(' ');
+      body.location = {
+        building: parts[0] || 'Main Block',
+        room: parts.slice(1).join(' ') || parts[0] || 'Room',
+      };
+    }
+    const res = await assetService.update(targetId, body);
+    const adapted = adaptAsset(res.data);
+    setAssets((prev) => prev.map((a) => (a._id === targetId || a.id === id ? adapted : a)));
+    return adapted;
+  }, []);
+
+  const deleteAsset = useCallback(async (id) => {
+    await assetService.delete(id);
+    setAssets((prev) => prev.filter((a) => a._id !== id && a.id !== id));
+  }, []);
+
+  // --------------------------------------------------------------------------
+  // ASSIGNMENT MUTATIONS
+  // --------------------------------------------------------------------------
+  const createAssignment = useCallback(
+    async (payload) => {
+      // Resolve asset ObjectId
+      const targetAsset = assets.find((a) => a.id === payload.assetId || a._id === payload.assetId || a.assetCode === payload.assetId);
+      const assetObjectId = targetAsset?._id || payload.assetId;
+
+      // Resolve user ObjectId
+      const targetUser = users.find((u) => u.id === payload.userId || u._id === payload.userId || u.name === payload.assignedTo);
+      const userObjectId = targetUser?._id || payload.assignedToUser || payload.userId;
+
+      const body = {
+        assignmentCode: payload.assignmentCode || payload.id,
+        asset: assetObjectId,
+        assignedToUser: payload.assignType === 'Department' ? undefined : userObjectId,
+        assignType: payload.assignType || 'Faculty',
+        issueDate: payload.assignedDate || payload.issueDate || new Date().toISOString(),
+        expectedReturnDate: payload.expectedReturn || payload.expectedReturnDate || undefined,
+        purpose: payload.purpose || '',
+        notes: payload.notes || '',
+      };
+
+      const res = await assignmentService.create(body);
+      const adapted = adaptAssignment(res.data);
+      setAssignments((prev) => [adapted, ...prev]);
+
+      // Update local asset status to 'Assigned'
+      setAssets((prev) =>
+        prev.map((a) =>
+          a._id === assetObjectId || a.id === payload.assetId
+            ? { ...a, status: 'Assigned' }
+            : a
+        )
+      );
+
+      // Refresh history events
+      historyService.getAll({ limit: 100 }).then((hRes) => {
+        if (hRes?.data) setHistoryEvents(hRes.data.map(adaptHistoryEvent));
+      });
+
+      return adapted;
+    },
+    [assets, users]
+  );
+
+  const returnAsset = useCallback(async (id, payload = {}) => {
+    const res = await assignmentService.returnAsset(id, payload);
+    const adapted = adaptAssignment(res.data);
+    setAssignments((prev) => prev.map((asn) => (asn._id === id || asn.id === id ? adapted : asn)));
+
+    // Re-fetch assets to respect backend's state preservation
+    assetService.getAll({ limit: 100 }).then((aRes) => {
+      if (aRes?.data) setAssets(aRes.data.map(adaptAsset));
+    });
+
+    historyService.getAll({ limit: 100 }).then((hRes) => {
+      if (hRes?.data) setHistoryEvents(hRes.data.map(adaptHistoryEvent));
+    });
+
+    return adapted;
+  }, []);
+
+  const updateAssignment = useCallback(async (id, payload) => {
+    const res = await assignmentService.update(id, payload);
+    const adapted = adaptAssignment(res.data);
+    setAssignments((prev) => prev.map((asn) => (asn._id === id || asn.id === id ? adapted : asn)));
+    return adapted;
+  }, []);
+
+  // --------------------------------------------------------------------------
+  // MAINTENANCE MUTATIONS
+  // --------------------------------------------------------------------------
+  const createMaintenanceRequest = useCallback(
+    async (payload) => {
+      const targetAsset = assets.find(
+        (a) => a.id === payload.assetId || a._id === payload.assetId || a.assetCode === payload.assetId
+      );
+      const assetObjectId = targetAsset?._id || payload.assetId;
+
+      const body = {
+        ticketCode: payload.ticketCode || payload.id,
+        asset: assetObjectId,
+        issue: payload.issue,
+        type: payload.type || 'Corrective',
+        priority: payload.priority || 'Medium',
+        scheduledDate: payload.scheduledDate || undefined,
+        estimatedCost: Number(String(payload.estimatedCost || 0).replace(/[^\d.]/g, '')) || 0,
+        notes: payload.notes || '',
+      };
+
+      const res = await maintenanceService.create(body);
+      const adapted = adaptMaintenanceTicket(res.data);
+      setMaintenanceRequests((prev) => [adapted, ...prev]);
+
+      // Update asset status to 'Under Maintenance'
+      setAssets((prev) =>
+        prev.map((a) =>
+          a._id === assetObjectId || a.id === payload.assetId
+            ? { ...a, status: 'Under Maintenance' }
+            : a
+        )
+      );
+
+      // Refresh history & notifications
+      historyService.getAll({ limit: 100 }).then((hRes) => {
+        if (hRes?.data) setHistoryEvents(hRes.data.map(adaptHistoryEvent));
+      });
+      notificationService.getAll({ limit: 100 }).then((nRes) => {
+        if (nRes?.data?.notifications) setNotifications(nRes.data.notifications.map(adaptNotification));
+      });
+
+      return { ok: true, request: adapted };
+    },
+    [assets]
+  );
+
+  const updateMaintenanceRequest = useCallback(async (id, updates) => {
+    // If updating to completed, call complete endpoint for state preservation
+    if (updates.status === 'Completed') {
+      const res = await maintenanceService.complete(id, updates);
+      const adapted = adaptMaintenanceTicket(res.data);
+      setMaintenanceRequests((prev) => prev.map((r) => (r._id === id || r.id === id ? adapted : r)));
+      assetService.getAll({ limit: 100 }).then((aRes) => {
+        if (aRes?.data) setAssets(aRes.data.map(adaptAsset));
+      });
+      return { ok: true, request: adapted };
+    }
+
+    const res = await maintenanceService.update(id, updates);
+    const adapted = adaptMaintenanceTicket(res.data);
+    setMaintenanceRequests((prev) => prev.map((r) => (r._id === id || r.id === id ? adapted : r)));
+    return { ok: true, request: adapted };
+  }, []);
+
+  const completeMaintenanceRequest = useCallback(async (id, payload = {}) => {
+    const res = await maintenanceService.complete(id, payload);
+    const adapted = adaptMaintenanceTicket(res.data);
+    setMaintenanceRequests((prev) => prev.map((r) => (r._id === id || r.id === id ? adapted : r)));
+
+    // Re-fetch assets so state preservation (Assigned vs Available) is accurate from MongoDB
+    assetService.getAll({ limit: 100 }).then((aRes) => {
+      if (aRes?.data) setAssets(aRes.data.map(adaptAsset));
+    });
+
+    historyService.getAll({ limit: 100 }).then((hRes) => {
+      if (hRes?.data) setHistoryEvents(hRes.data.map(adaptHistoryEvent));
+    });
+
+    return adapted;
+  }, []);
+
+  const logPreventiveCheck = useCallback(async (scheduleId) => {
+    const res = await maintenanceService.logPreventiveCheck(scheduleId);
+    const updated = res?.data;
+    if (updated) {
+      const adapted = {
+        ...updated,
+        id: updated._id || updated.scheduleCode,
+        dept: updated.department?.code || updated.deptCode || 'All Campus',
+      };
+      setPreventiveSchedules((prev) =>
+        prev.map((item) => (item._id === updated._id || item.id === scheduleId || item.scheduleCode === scheduleId ? adapted : item))
+      );
+      return adapted;
+    }
+    return null;
+  }, []);
+
+  // --------------------------------------------------------------------------
+  // NOTICE MUTATIONS
+  // --------------------------------------------------------------------------
+  const createNotice = useCallback(
+    async (payload) => {
+      let deptId = payload.department;
+      if (payload.dept && payload.dept !== 'All Campus') {
+        const matchDept = departments.find((d) => d.code === payload.dept || d._id === payload.dept);
+        if (matchDept) deptId = matchDept._id;
+      }
+
+      let backendPriority = payload.priority || 'Normal';
+      if (backendPriority === 'High') backendPriority = 'Urgent';
+      else if (backendPriority === 'Medium') backendPriority = 'Important';
+      else if (backendPriority === 'Low') backendPriority = 'Normal';
+      else if (!['Normal', 'Important', 'Urgent'].includes(backendPriority)) backendPriority = 'Normal';
+
+      const body = {
+        noticeCode: payload.noticeCode || payload.id,
+        title: payload.title,
+        description: payload.desc || payload.description || '',
+        category: payload.category || 'General',
+        priority: backendPriority,
+        status: payload.status || 'Published',
+        audience: payload.audience || 'All',
+        department: deptId || null,
+        publishDate: payload.publishDate || new Date().toISOString(),
+        expiryDate: payload.expiryDate || new Date(Date.now() + 30 * 86400000).toISOString(),
+        pinned: Boolean(payload.pinned),
+        attachmentName: payload.attachmentName || '',
+      };
+
+      const res = await noticeService.create(body);
+      const adapted = adaptNotice(res.data);
+      setNotices((prev) => [adapted, ...prev]);
+      return adapted;
+    },
+    [departments]
+  );
+
+  const updateNotice = useCallback(async (id, updates) => {
+    const res = await noticeService.update(id, updates);
+    const adapted = adaptNotice(res.data);
+    setNotices((prev) => prev.map((n) => (n._id === id || n.id === id ? adapted : n)));
+    return adapted;
+  }, []);
+
+  const toggleNoticePublish = useCallback(
+    async (id) => {
+      const existing = notices.find((n) => n._id === id || n.id === id);
+      if (!existing) return;
+      const nextStatus = existing.status === 'Published' ? 'Draft' : 'Published';
+      return updateNotice(existing._id || id, { status: nextStatus });
+    },
+    [notices, updateNotice]
+  );
+
+  const deleteNotice = useCallback(async (id) => {
+    await noticeService.delete(id);
+    setNotices((prev) => prev.filter((n) => n._id !== id && n.id !== id));
+
+    // Backend automatically purges from playlists, refresh screens
+    displayScreenService.getAll({ limit: 100 }).then((sRes) => {
+      if (sRes?.data) setDisplayScreens(sRes.data.map(adaptDisplayScreen));
     });
   }, []);
 
-  const toggleNotificationRead = useCallback((id) => {
+  // --------------------------------------------------------------------------
+  // DISPLAY SCREEN MUTATIONS
+  // --------------------------------------------------------------------------
+  const createDisplayScreen = useCallback(
+    async (payload) => {
+      let deptId = payload.department;
+      if (payload.dept && payload.dept !== 'All Campus') {
+        const matchDept = departments.find((d) => d.code === payload.dept || d._id === payload.dept);
+        if (matchDept) deptId = matchDept._id;
+      }
+
+      const body = {
+        screenCode: payload.screenCode || payload.id,
+        name: payload.name,
+        building: payload.building,
+        floor: payload.floor || '',
+        location: payload.location,
+        department: deptId || null,
+        type: payload.type || 'Smart TV',
+        orientation: payload.orientation || 'Landscape',
+        resolution: payload.resolution || '1920x1080 (FHD)',
+        status: payload.status || 'Online',
+        schedule: payload.schedule || '08:00 AM – 08:00 PM',
+        description: payload.description || '',
+      };
+
+      const res = await displayScreenService.create(body);
+      const adapted = adaptDisplayScreen(res.data);
+      setDisplayScreens((prev) => [adapted, ...prev]);
+      return adapted;
+    },
+    [departments]
+  );
+
+  const updateDisplayScreen = useCallback(async (id, payload) => {
+    const res = await displayScreenService.update(id, payload);
+    const adapted = adaptDisplayScreen(res.data);
+    setDisplayScreens((prev) => prev.map((s) => (s._id === id || s.id === id ? adapted : s)));
+    return adapted;
+  }, []);
+
+  const deleteDisplayScreen = useCallback(async (id) => {
+    await displayScreenService.delete(id);
+    setDisplayScreens((prev) => prev.filter((s) => s._id !== id && s.id !== id));
+  }, []);
+
+  const assignNoticeToScreen = useCallback(
+    async (screenId, { noticeId, durationSeconds = 15 }) => {
+      const targetScreen = displayScreens.find((s) => s._id === screenId || s.id === screenId);
+      if (!targetScreen) return { ok: false, error: 'Screen not found' };
+
+      const existingNotices = targetScreen.assignedNotices || [];
+      const noticeObjectId = notices.find((n) => n._id === noticeId || n.id === noticeId)?._id || noticeId;
+
+      const nextPlaylist = [
+        ...existingNotices.map((n, idx) => ({
+          noticeId: n.noticeId?._id || n.noticeId,
+          durationSeconds: n.durationSeconds || 15,
+          order: idx + 1,
+        })),
+        {
+          noticeId: noticeObjectId,
+          durationSeconds: Number(durationSeconds) || 15,
+          order: existingNotices.length + 1,
+        },
+      ];
+
+      const res = await displayScreenService.updatePlaylist(targetScreen._id || screenId, nextPlaylist);
+      const adapted = adaptDisplayScreen(res.data);
+      setDisplayScreens((prev) => prev.map((s) => (s._id === screenId || s.id === screenId ? adapted : s)));
+      return { ok: true, screen: adapted };
+    },
+    [displayScreens, notices]
+  );
+
+  const removeNoticeFromScreen = useCallback(
+    async (screenId, noticeId) => {
+      const targetScreen = displayScreens.find((s) => s._id === screenId || s.id === screenId);
+      if (!targetScreen) return;
+
+      const nextPlaylist = (targetScreen.assignedNotices || [])
+        .filter((n) => n.noticeId !== noticeId && n.noticeId?._id !== noticeId)
+        .map((n, idx) => ({
+          noticeId: n.noticeId?._id || n.noticeId,
+          durationSeconds: n.durationSeconds || 15,
+          order: idx + 1,
+        }));
+
+      const res = await displayScreenService.updatePlaylist(targetScreen._id || screenId, nextPlaylist);
+      const adapted = adaptDisplayScreen(res.data);
+      setDisplayScreens((prev) => prev.map((s) => (s._id === screenId || s.id === screenId ? adapted : s)));
+    },
+    [displayScreens]
+  );
+
+  const reorderScreenNotice = useCallback(
+    async (screenId, noticeId, direction) => {
+      const targetScreen = displayScreens.find((s) => s._id === screenId || s.id === screenId);
+      if (!targetScreen) return;
+
+      const list = [...(targetScreen.assignedNotices || [])];
+      const idx = list.findIndex((n) => n.noticeId === noticeId || n.noticeId?._id === noticeId);
+      if (idx === -1) return;
+
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= list.length) return;
+
+      [list[idx], list[targetIdx]] = [list[targetIdx], list[idx]];
+      const nextPlaylist = list.map((n, i) => ({
+        noticeId: n.noticeId?._id || n.noticeId,
+        durationSeconds: n.durationSeconds || 15,
+        order: i + 1,
+      }));
+
+      const res = await displayScreenService.updatePlaylist(targetScreen._id || screenId, nextPlaylist);
+      const adapted = adaptDisplayScreen(res.data);
+      setDisplayScreens((prev) => prev.map((s) => (s._id === screenId || s.id === screenId ? adapted : s)));
+    },
+    [displayScreens]
+  );
+
+  const updateScreenNoticeDuration = useCallback(
+    async (screenId, noticeId, duration) => {
+      const targetScreen = displayScreens.find((s) => s._id === screenId || s.id === screenId);
+      if (!targetScreen) return;
+
+      const nextPlaylist = (targetScreen.assignedNotices || []).map((n, idx) => ({
+        noticeId: n.noticeId?._id || n.noticeId,
+        durationSeconds: (n.noticeId === noticeId || n.noticeId?._id === noticeId) ? Number(duration) : n.durationSeconds,
+        order: idx + 1,
+      }));
+
+      const res = await displayScreenService.updatePlaylist(targetScreen._id || screenId, nextPlaylist);
+      const adapted = adaptDisplayScreen(res.data);
+      setDisplayScreens((prev) => prev.map((s) => (s._id === screenId || s.id === screenId ? adapted : s)));
+    },
+    [displayScreens]
+  );
+
+  // --------------------------------------------------------------------------
+  // NOTIFICATION MUTATIONS
+  // --------------------------------------------------------------------------
+  const toggleNotificationRead = useCallback(async (id) => {
+    await notificationService.markRead(id);
     setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: !n.read } : n))
+      prev.map((n) => (n._id === id || n.id === id ? { ...n, read: true, isRead: true } : n))
     );
   }, []);
 
-  const markAllNotificationsRead = useCallback(() => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    setHeaderAlerts((prev) => prev.map((item) => ({ ...item, unread: false })));
+  const markAllNotificationsRead = useCallback(async () => {
+    await notificationService.markAllRead();
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true, isRead: true })));
+    setHeaderAlerts((prev) => prev.map((a) => ({ ...a, unread: false })));
   }, []);
 
-  const deleteNotification = useCallback((id) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-  }, []);
-
-  const clearAllNotifications = useCallback(() => {
-    setNotifications([]);
+  const deleteNotification = useCallback(async (id) => {
+    await notificationService.delete(id);
+    setNotifications((prev) => prev.filter((n) => n._id !== id && n.id !== id));
   }, []);
 
   const markAlertRead = useCallback((id) => {
+    notificationService.markRead(id).catch(() => {});
     setHeaderAlerts((prev) =>
       prev.map((item) => (item.id === id ? { ...item, unread: false } : item))
     );
   }, []);
 
   const markAllAlertsRead = useCallback(() => {
+    notificationService.markAllRead().catch(() => {});
     setHeaderAlerts((prev) => prev.map((item) => ({ ...item, unread: false })));
   }, []);
 
-  /**
-   * Append a centralized lifecycle audit event for an asset with duplicate-event protection.
-   */
-  const logAssetEvent = useCallback(
-    (payload) => {
-      if (!payload || !payload.assetId) return null;
-
-      const now = new Date();
-      const dateStr = payload.date || now.toISOString().slice(0, 10);
-      const timeStr = now.toTimeString().slice(0, 5);
-      const datetimeStr = payload.datetime || `${dateStr} ${timeStr}`;
-      const matchedAsset = assets.find((a) => a.id === payload.assetId);
-
-      const candidate = {
-        assetId: payload.assetId,
-        assetName: payload.assetName || matchedAsset?.name || payload.assetId,
-        type: payload.type || 'Asset Updated',
-        title: payload.title || payload.type || 'Asset Updated',
-        description: payload.description || '',
-        prevValue: payload.prevValue ?? '—',
-        newValue: payload.newValue ?? '—',
-        dept: payload.dept || matchedAsset?.dept || 'Admin',
-        performedBy: payload.performedBy || currentUser.name,
-        date: dateStr,
-        datetime: datetimeStr,
-        relatedId: payload.relatedId || '',
-        isSeed: false,
-      };
-
-      const dedupeKey = buildHistoryDedupeKey(candidate);
-
-      setHistoryEvents((prev) => {
-        if (prev.some((item) => buildHistoryDedupeKey(item) === dedupeKey)) {
-          return prev;
-        }
-        const maxNum = prev.reduce((max, item) => {
-          const n = Number(String(item.id).replace(/\D/g, '')) || 9000;
-          return Math.max(max, n);
-        }, 9081);
-        const newEvent = {
-          ...candidate,
-          id: `ACT-${maxNum + 1}`,
-        };
-        return [newEvent, ...prev];
-      });
-
-      if (
-        ['Asset Created', 'Asset Assigned', 'Asset Transferred', 'Asset Returned', 'Asset Retired'].includes(
-          candidate.type
-        )
-      ) {
-        const notifCategory =
-          candidate.type === 'Asset Assigned' || candidate.type === 'Asset Transferred'
-            ? 'Assignment Alerts'
-            : 'Asset Alerts';
-        const notifPriority = candidate.type === 'Asset Retired' ? 'High' : 'Medium';
-        const notifRoute =
-          candidate.type === 'Asset Assigned' ? '/assignments' : '/assets';
-        addNotification({
-          title: `${candidate.type}: ${candidate.assetName}`,
-          desc: candidate.description || `${candidate.prevValue} → ${candidate.newValue}`,
-          category: notifCategory,
-          priority: notifPriority,
-          relatedId: candidate.relatedId || candidate.assetId,
-          relatedRoute: notifRoute,
-        });
-      }
-
-      return candidate;
+  // --------------------------------------------------------------------------
+  // DEPARTMENT & USER MUTATIONS
+  // --------------------------------------------------------------------------
+  const resolveHodId = useCallback(
+    (hodVal) => {
+      if (!hodVal) return undefined;
+      if (typeof hodVal === 'string' && /^[a-f\d]{24}$/i.test(hodVal)) return hodVal;
+      const match = users.find((u) => u._id === hodVal || u.id === hodVal || u.name === hodVal);
+      return match?._id || undefined;
     },
-    [addNotification, assets, currentUser.name]
+    [users]
   );
 
-  /**
-   * Synchronize an asset's status after maintenance state changes.
-   * Preserves Assigned status if an unreturned assignment still exists.
-   */
-  const syncAssetStatusAfterMaintenance = useCallback(
-    (assetId, nextRequests, currentAssignments) => {
-      const hasOtherActiveMaint = nextRequests.some(
-        (r) => r.assetId === assetId && ACTIVE_MAINTENANCE_STATUSES.includes(r.status)
-      );
-
-      if (hasOtherActiveMaint) {
-        setAssets((prev) =>
-          prev.map((a) => (a.id === assetId ? { ...a, status: 'Under Maintenance' } : a))
-        );
-        return;
-      }
-
-      const hasUnreturnedAssignment = currentAssignments.some(
-        (a) => a.assetId === assetId && a.status !== 'Returned'
-      );
-
-      setAssets((prev) =>
-        prev.map((a) => {
-          if (a.id !== assetId || a.status === 'Retired') return a;
-          return {
-            ...a,
-            status: hasUnreturnedAssignment ? 'Assigned' : 'Available',
-          };
-        })
-      );
+  const resolveDeptId = useCallback(
+    (deptVal) => {
+      if (!deptVal) return undefined;
+      if (typeof deptVal === 'string' && /^[a-f\d]{24}$/i.test(deptVal)) return deptVal;
+      const match = departments.find((d) => d._id === deptVal || d.id === deptVal || d.code === deptVal || d.name === deptVal);
+      return match?._id || undefined;
     },
-    []
+    [departments]
   );
 
-  const createMaintenanceRequest = useCallback(
-    (payload) => {
-      const asset = assets.find((a) => a.id === payload.assetId);
-      if (!asset) {
-        return { ok: false, error: 'Selected asset was not found in inventory.' };
-      }
-
-      const maxNum = maintenanceRequests.reduce((max, r) => {
-        const n = Number(String(r.id).replace(/\D/g, '')) || 400;
-        return Math.max(max, n);
-      }, 412);
-
-      const newId = `MNT-${maxNum + 1}`;
-      const reportedDate = payload.reportedDate || '2026-11-25';
-      const status = payload.status || 'Pending';
-      const cost = formatMaintenanceCost(payload.actualCost || payload.estimatedCost);
-
-      const newRequest = {
-        id: newId,
-        assetName: asset.name,
-        assetId: asset.id,
-        dept: payload.dept || asset.dept,
-        issue: payload.issue,
-        type: payload.type || 'Corrective',
-        reportedDate,
-        scheduledDate: payload.scheduledDate || reportedDate,
-        priority: payload.priority || 'Medium',
-        technician: payload.technician || 'Unassigned',
-        status,
-        reporter: payload.reporter,
-        estimatedCost: payload.estimatedCost || '',
-        actualCost: payload.actualCost || '',
-        cost,
-        completionDate: status === 'Completed' ? payload.completionDate || reportedDate : '',
-        notes: payload.notes || 'Awaiting technician review.',
-        history: [`${reportedDate} — ${payload.issue} (${payload.priority || 'Medium'} priority)`],
-      };
-
-      const nextRequests = [newRequest, ...maintenanceRequests];
-      setMaintenanceRequests(nextRequests);
-      syncAssetStatusAfterMaintenance(asset.id, nextRequests, assignments);
-
-      logAssetEvent({
-        assetId: asset.id,
-        assetName: asset.name,
-        type: status === 'Completed' ? 'Maintenance Completed' : 'Maintenance Started',
-        description: `${payload.issue} (${payload.type || 'Corrective'})`,
-        prevValue: asset.status,
-        newValue: ACTIVE_MAINTENANCE_STATUSES.includes(status)
-          ? 'Under Maintenance'
-          : status,
-        dept: payload.dept || asset.dept,
-        performedBy: payload.reporter || currentUser.name,
-        date: reportedDate,
-        relatedId: newId,
-      });
-
-      return { ok: true, request: newRequest };
+  const createDepartment = useCallback(
+    async (payload) => {
+      const body = { ...payload, hod: resolveHodId(payload.hod) };
+      const res = await departmentService.create(body);
+      const adapted = adaptDepartment(res.data);
+      setDepartments((prev) => [adapted, ...prev]);
+      return adapted;
     },
-    [assets, assignments, currentUser.name, logAssetEvent, maintenanceRequests, syncAssetStatusAfterMaintenance]
+    [resolveHodId]
   );
 
-  const updateMaintenanceRequest = useCallback(
-    (id, updates) => {
-      const existing = maintenanceRequests.find((r) => r.id === id);
-      if (!existing) {
-        return { ok: false, error: 'Maintenance request not found.' };
+  const updateDepartment = useCallback(
+    async (id, payload) => {
+      const body = { ...payload };
+      if ('hod' in body) {
+        body.hod = resolveHodId(body.hod) ?? null;
       }
-
-      const nextStatus = updates.status || existing.status;
-      if (
-        nextStatus !== existing.status &&
-        !isValidMaintenanceTransition(existing.status, nextStatus)
-      ) {
-        return {
-          ok: false,
-          error: `Cannot transition request ${id} from ${existing.status} to ${nextStatus}.`,
-        };
-      }
-
-      const today = '2026-11-25';
-      const nextTech = updates.technician ?? existing.technician;
-      const nextActualCost = updates.actualCost ?? existing.actualCost;
-      const nextEstimatedCost = updates.estimatedCost ?? existing.estimatedCost;
-      const nextCost = formatMaintenanceCost(nextActualCost || nextEstimatedCost || existing.cost);
-      const nextCompletionDate =
-        nextStatus === 'Completed'
-          ? updates.completionDate || existing.completionDate || today
-          : updates.completionDate ?? existing.completionDate;
-
-      const historyNote =
-        nextStatus !== existing.status
-          ? `${today} — Status changed to ${nextStatus} (${nextTech})`
-          : `${today} — Updated by ${nextTech}`;
-
-      const updatedRequest = {
-        ...existing,
-        ...updates,
-        status: nextStatus,
-        technician: nextTech,
-        estimatedCost: nextEstimatedCost,
-        actualCost: nextActualCost,
-        cost: nextCost,
-        completionDate: nextCompletionDate,
-        history: [historyNote, ...(existing.history || [])],
-      };
-
-      const nextRequests = maintenanceRequests.map((r) =>
-        r.id === id ? updatedRequest : r
-      );
-      setMaintenanceRequests(nextRequests);
-      syncAssetStatusAfterMaintenance(existing.assetId, nextRequests, assignments);
-
-      if (nextStatus !== existing.status || updates.notes !== existing.notes) {
-        const hasUnreturnedAssignment = assignments.some(
-          (a) => a.assetId === existing.assetId && a.status !== 'Returned'
-        );
-        const restoredStatus = hasUnreturnedAssignment ? 'Assigned' : 'Available';
-        let eventType = 'Asset Updated';
-        let nextVal = nextStatus;
-
-        if (nextStatus === 'Completed') {
-          eventType = 'Maintenance Completed';
-          nextVal = `${restoredStatus} (Verified)`;
-        } else if (nextStatus === 'Rejected') {
-          eventType = 'Maintenance Rejected';
-          nextVal = 'Rejected';
-        } else if (nextStatus === 'In Progress' || nextStatus === 'Approved') {
-          eventType = 'Maintenance Started';
-          nextVal = `Under Maintenance (${nextStatus})`;
-        }
-
-        logAssetEvent({
-          assetId: existing.assetId,
-          assetName: existing.assetName,
-          type: eventType,
-          description: updates.notes || existing.notes || existing.issue,
-          prevValue: existing.status,
-          newValue: nextVal,
-          dept: existing.dept,
-          performedBy: nextTech !== 'Unassigned' ? nextTech : currentUser.name,
-          date: today,
-          relatedId: id,
-        });
-      }
-
-      return { ok: true, request: updatedRequest };
+      const res = await departmentService.update(id, body);
+      const adapted = adaptDepartment(res.data);
+      setDepartments((prev) => prev.map((d) => (d._id === id || d.id === id ? adapted : d)));
+      return adapted;
     },
-    [assignments, currentUser.name, logAssetEvent, maintenanceRequests, syncAssetStatusAfterMaintenance]
+    [resolveHodId]
   );
 
-  const logPreventiveCheck = useCallback((scheduleId) => {
-    setPreventiveSchedules((prev) =>
-      prev.map((item) =>
-        item.id === scheduleId
-          ? {
-              ...item,
-              lastChecked: '2026-11-25',
-              badge: 'Logged Today',
-              badgeTone: 'success',
-            }
-          : item
-      )
-    );
+  const deleteDepartment = useCallback(async (id) => {
+    await departmentService.delete(id);
+    setDepartments((prev) => prev.filter((d) => d._id !== id && d.id !== id));
   }, []);
 
-  const createNotice = useCallback(
-    (payload) => {
-      const maxNum = notices.reduce((max, n) => {
-        const num = Number(String(n.id).replace(/\D/g, '')) || 100;
-        return Math.max(max, num);
-      }, 106);
-      const newNotice = {
-        id: `NTC-${maxNum + 1}`,
-        pinned: false,
-        createdBy: currentUser.name,
-        attachmentName: '',
+  const createUser = useCallback(
+    async (payload) => {
+      const body = {
         ...payload,
+        department: resolveDeptId(payload.department || payload.dept),
       };
-      setNotices((prev) => [newNotice, ...prev]);
-      if (newNotice.status === 'Published') {
-        addNotification({
-          title: `Notice Published: ${newNotice.title}`,
-          desc: `Live for ${newNotice.audience} (${newNotice.dept}) until ${newNotice.expiryDate}.`,
-          category: 'Notice Updates',
-          priority: newNotice.priority === 'Urgent' ? 'High' : 'Medium',
-          relatedId: newNotice.id,
-          relatedRoute: '/notices',
-        });
-      }
-      return newNotice;
+      const res = await userService.create(body);
+      const adapted = adaptUser(res.data);
+      setUsers((prev) => [adapted, ...prev]);
+      return adapted;
     },
-    [addNotification, notices, currentUser.name]
+    [resolveDeptId]
   );
 
-  const updateNotice = useCallback((id, updates) => {
-    setNotices((prev) => prev.map((n) => (n.id === id ? { ...n, ...updates } : n)));
-  }, []);
-
-  const toggleNoticePublish = useCallback((id) => {
-    setNotices((prev) =>
-      prev.map((n) => {
-        if (n.id !== id) return n;
-        const nextStatus = n.status === 'Published' ? 'Draft' : 'Published';
-        return { ...n, status: nextStatus };
-      })
-    );
-  }, []);
-
-  const deleteNotice = useCallback((id) => {
-    setNotices((prev) => prev.filter((n) => n.id !== id));
-    setDisplayScreens((prev) =>
-      prev.map((scr) => ({
-        ...scr,
-        assignedNotices: (scr.assignedNotices || []).filter((a) => a.noticeId !== id),
-      }))
-    );
-  }, []);
-
-  const assignNoticeToScreen = useCallback(
-    (screenId, { noticeId, durationSeconds = 15, playlist, startDate, endDate }) => {
-      const notice = notices.find((n) => n.id === noticeId);
-      if (!notice) {
-        return { ok: false, error: 'Selected notice was not found.' };
+  const updateUser = useCallback(
+    async (id, payload) => {
+      const body = { ...payload };
+      if (body.department !== undefined || body.dept !== undefined) {
+        body.department = resolveDeptId(body.department || body.dept) ?? null;
       }
-      if (!isNoticeDisplayable(notice)) {
-        return {
-          ok: false,
-          error: `Only active Published notices can be assigned to screens ("${notice.title}" is ${notice.status}).`,
-        };
-      }
-
-      const targetScreen = displayScreens.find((s) => s.id === screenId);
-      if (!targetScreen) {
-        return { ok: false, error: 'Display screen not found.' };
-      }
-
-      const existing = targetScreen.assignedNotices || [];
-      if (existing.some((a) => a.noticeId === noticeId)) {
-        return {
-          ok: false,
-          error: `Notice ${noticeId} is already assigned to ${targetScreen.name}.`,
-        };
-      }
-
-      const nextOrder =
-        existing.reduce((max, a) => Math.max(max, a.order || 0), 0) + 1;
-
-      setDisplayScreens((prev) =>
-        prev.map((scr) =>
-          scr.id === screenId
-            ? {
-                ...scr,
-                playlist: playlist || scr.playlist,
-                startDate: startDate || scr.startDate,
-                endDate: endDate || scr.endDate,
-                assignedNotices: [
-                  ...existing,
-                  {
-                    noticeId,
-                    durationSeconds: Number(durationSeconds) || 15,
-                    order: nextOrder,
-                  },
-                ],
-                activity: [
-                  `25 Nov — Assigned "${notice.title}" (${Number(durationSeconds) || 15}s)`,
-                  ...(scr.activity || []),
-                ],
-              }
-            : scr
-        )
-      );
-
-      return { ok: true };
+      const res = await userService.update(id, body);
+      const adapted = adaptUser(res.data);
+      setUsers((prev) => prev.map((u) => (u._id === id || u.id === id ? adapted : u)));
+      return adapted;
     },
-    [displayScreens, notices]
+    [resolveDeptId]
   );
 
-  const removeNoticeFromScreen = useCallback((screenId, noticeId) => {
-    setDisplayScreens((prev) =>
-      prev.map((scr) => {
-        if (scr.id !== screenId) return scr;
-        const filtered = (scr.assignedNotices || [])
-          .filter((a) => a.noticeId !== noticeId)
-          .map((a, idx) => ({ ...a, order: idx + 1 }));
-        return { ...scr, assignedNotices: filtered };
-      })
-    );
+  const deleteUser = useCallback(async (id) => {
+    await userService.delete(id);
+    setUsers((prev) => prev.filter((u) => u._id !== id && u.id !== id));
   }, []);
 
-  const reorderScreenNotice = useCallback((screenId, noticeId, direction) => {
-    setDisplayScreens((prev) =>
-      prev.map((scr) => {
-        if (scr.id !== screenId) return scr;
-        const sorted = [...(scr.assignedNotices || [])].sort(
-          (a, b) => (a.order || 0) - (b.order || 0)
-        );
-        const index = sorted.findIndex((a) => a.noticeId === noticeId);
-        if (index === -1) return scr;
-        const swapIndex = direction === 'up' ? index - 1 : index + 1;
-        if (swapIndex < 0 || swapIndex >= sorted.length) return scr;
-        [sorted[index], sorted[swapIndex]] = [sorted[swapIndex], sorted[index]];
-        return {
-          ...scr,
-          assignedNotices: sorted.map((a, idx) => ({ ...a, order: idx + 1 })),
-        };
-      })
-    );
+  const updateSettings = useCallback(async (payload) => {
+    const res = await settingsService.update(payload);
+    setSystemSettings((prev) => ({ ...prev, ...res.data }));
+    return res.data;
   }, []);
 
-  const updateScreenNoticeDuration = useCallback((screenId, noticeId, durationSeconds) => {
-    const secs = Math.max(5, Math.min(120, Number(durationSeconds) || 15));
-    setDisplayScreens((prev) =>
-      prev.map((scr) =>
-        scr.id === screenId
-          ? {
-              ...scr,
-              assignedNotices: (scr.assignedNotices || []).map((a) =>
-                a.noticeId === noticeId ? { ...a, durationSeconds: secs } : a
-              ),
-            }
-          : scr
-      )
+  const updateProfile = useCallback(async (payload) => {
+    const res = await api.patch('/auth/me', payload);
+    const updatedUser = res.data?.data?.user;
+    if (updatedUser) {
+      applyAuthenticatedSession(updatedUser);
+    }
+    return updatedUser;
+  }, [applyAuthenticatedSession]);
+
+  const changePassword = useCallback(async (payload) => {
+    const res = await api.post('/auth/change-password', payload);
+    return res.data;
+  }, []);
+
+  const recordQrScan = useCallback(async (assetIdOrCode, source = 'Manual QR scan') => {
+    const res = await assetService.recordQrScan(assetIdOrCode, source);
+    const adapted = adaptAsset(res.data);
+    setAssets((prev) =>
+      prev.map((a) => (a._id === adapted._id || a.assetCode === adapted.assetCode ? adapted : a))
     );
+    historyService.getAll({ limit: 100 }).then((hRes) => {
+      if (hRes?.data) setHistoryEvents(hRes.data.map(adaptHistoryEvent));
+    });
+    return adapted;
+  }, []);
+
+  const regenerateQr = useCallback(async (assetId) => {
+    const res = await assetService.regenerateQr(assetId);
+    const adapted = adaptAsset(res.data);
+    setAssets((prev) =>
+      prev.map((a) => (a._id === adapted._id || a.assetCode === adapted.assetCode ? adapted : a))
+    );
+    historyService.getAll({ limit: 100 }).then((hRes) => {
+      if (hRes?.data) setHistoryEvents(hRes.data.map(adaptHistoryEvent));
+    });
+    return adapted;
+  }, []);
+
+  const logAssetEvent = useCallback((event) => {
+    const newEvent = {
+      id: `EVT-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      ...event,
+    };
+    setHistoryEvents((prev) => [newEvent, ...prev]);
+  }, []);
+
+  const clearAllNotifications = useCallback(async () => {
+    await notificationService.clearAll();
+    setNotifications([]);
+    setHeaderAlerts([]);
   }, []);
 
   const value = useMemo(
@@ -630,13 +970,22 @@ export function AppProvider({ children }) {
       setGlobalSearch,
       assets,
       setAssets,
+      createAsset,
+      updateAsset,
+      deleteAsset,
       assignments,
       setAssignments,
+      createAssignment,
+      returnAsset,
+      updateAssignment,
       maintenanceRequests,
       setMaintenanceRequests,
+      createMaintenanceRequest,
+      updateMaintenanceRequest,
+      completeMaintenanceRequest,
+      logPreventiveCheck,
       preventiveSchedules,
       historyEvents,
-      logAssetEvent,
       notices,
       setNotices,
       createNotice,
@@ -645,73 +994,129 @@ export function AppProvider({ children }) {
       deleteNotice,
       displayScreens,
       setDisplayScreens,
-      playlists,
-      setPlaylists,
+      createDisplayScreen,
+      updateDisplayScreen,
+      deleteDisplayScreen,
       assignNoticeToScreen,
       removeNoticeFromScreen,
-      reorderScreenNotice,
       updateScreenNoticeDuration,
+      reorderScreenNotice,
+      playlists,
+      setPlaylists,
       notifications,
       notificationPreferences,
       setNotificationPreferences,
-      addNotification,
       toggleNotificationRead,
       markAllNotificationsRead,
       deleteNotification,
-      clearAllNotifications,
-      createMaintenanceRequest,
-      updateMaintenanceRequest,
-      logPreventiveCheck,
       maintenanceCount,
       unreadNotifications,
       headerAlerts,
       markAlertRead,
       markAllAlertsRead,
+      departments,
+      setDepartments,
+      createDepartment,
+      updateDepartment,
+      deleteDepartment,
+      users,
+      setUsers,
+      createUser,
+      updateUser,
+      deleteUser,
       currentUser,
       setCurrentUser,
+      isAuthenticated: Boolean(currentUser),
+      authLoading,
+      dataLoading,
+      dataError,
+      loadAllData,
+      refreshData: loadAllData,
+      rbac,
+      loginUser,
+      registerUser,
+      logoutUser,
+      hydrateSession,
+      hasPermission,
       systemSettings,
       setSystemSettings,
+      updateSettings,
+      updateSystemSettings: updateSettings,
+      updateProfile,
+      changePassword,
+      recordQrScan,
+      regenerateQr,
+      logAssetEvent,
+      clearAllNotifications,
     }),
     [
       globalSearch,
       assets,
+      createAsset,
+      updateAsset,
+      deleteAsset,
       assignments,
+      createAssignment,
+      returnAsset,
+      updateAssignment,
       maintenanceRequests,
+      createMaintenanceRequest,
+      updateMaintenanceRequest,
+      completeMaintenanceRequest,
+      logPreventiveCheck,
       preventiveSchedules,
       historyEvents,
-      logAssetEvent,
       notices,
-      setNotices,
       createNotice,
       updateNotice,
       toggleNoticePublish,
       deleteNotice,
       displayScreens,
-      setDisplayScreens,
-      playlists,
-      setPlaylists,
+      createDisplayScreen,
+      updateDisplayScreen,
+      deleteDisplayScreen,
       assignNoticeToScreen,
       removeNoticeFromScreen,
-      reorderScreenNotice,
       updateScreenNoticeDuration,
+      reorderScreenNotice,
+      playlists,
       notifications,
       notificationPreferences,
-      setNotificationPreferences,
-      addNotification,
       toggleNotificationRead,
       markAllNotificationsRead,
       deleteNotification,
-      clearAllNotifications,
-      createMaintenanceRequest,
-      updateMaintenanceRequest,
-      logPreventiveCheck,
       maintenanceCount,
       unreadNotifications,
       headerAlerts,
       markAlertRead,
       markAllAlertsRead,
+      departments,
+      createDepartment,
+      updateDepartment,
+      deleteDepartment,
+      users,
+      createUser,
+      updateUser,
+      deleteUser,
       currentUser,
+      authLoading,
+      dataLoading,
+      dataError,
+      loadAllData,
+      rbac,
+      loginUser,
+      registerUser,
+      logoutUser,
+      hydrateSession,
+      hasPermission,
       systemSettings,
+      updateSettings,
+      updateProfile,
+      changePassword,
+      recordQrScan,
+      regenerateQr,
+      logAssetEvent,
+      clearAllNotifications,
     ]
   );
 

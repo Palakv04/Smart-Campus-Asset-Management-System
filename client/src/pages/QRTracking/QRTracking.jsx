@@ -4,7 +4,8 @@ import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useAppState } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
-import { ASSET_DEPARTMENTS, INITIAL_ASSETS } from '../../utils/assetHelpers';
+import assetService from '../../services/assetService';
+import { adaptAsset } from '../../utils/entityAdapters';
 import StatCard from '../../components/common/StatCard';
 import SearchBar from '../../components/common/SearchBar';
 import FilterDropdown from '../../components/common/FilterDropdown';
@@ -16,82 +17,12 @@ import DataTable from '../../components/tables/DataTable';
 
 const PAGE_SIZE = 6;
 
-const INITIAL_QR_OVERRIDES = {
-  'AST-2041': {
-    generatedDate: '2026-11-10',
-    lastScanned: 'Today, 10:12 AM',
-    qrStatus: 'Generated',
-    version: 1,
-    history: [
-      'Today, 10:12 AM — Verified by Dr. Ananya Kulkarni (Lab 302)',
-      '2026-11-18, 02:45 PM — Quarterly audit scan by IT Cell',
-    ],
-  },
-  'AST-2040': {
-    generatedDate: '2026-10-22',
-    lastScanned: 'Yesterday, 04:10 PM',
-    qrStatus: 'Generated',
-    version: 1,
-    history: [
-      'Yesterday, 04:10 PM — Routine check by Admin Desk',
-      '2026-10-22, 11:00 AM — Initial QR tag applied',
-    ],
-  },
-  'AST-2039': {
-    generatedDate: '2026-09-15',
-    lastScanned: '2 days ago',
-    qrStatus: 'Generated',
-    version: 1,
-    history: [
-      '2 days ago — Flagged for lamp service by Rajesh Verma',
-      '2026-09-15, 09:30 AM — Initial QR tag applied',
-    ],
-  },
-  'AST-2038': {
-    generatedDate: '2026-11-02',
-    lastScanned: 'Today, 09:05 AM',
-    qrStatus: 'Generated',
-    version: 1,
-    history: ['Today, 09:05 AM — Lab attendance & asset check by Prof. Vikram Nair'],
-  },
-  'AST-2037': {
-    generatedDate: '2026-08-19',
-    lastScanned: '5 days ago',
-    qrStatus: 'Generated',
-    version: 1,
-    history: ['5 days ago — Rack inventory scan by IT Cell'],
-  },
-  'AST-2036': {
-    generatedDate: '—',
-    lastScanned: 'Never',
-    qrStatus: 'Pending',
-    version: 1,
-    history: ['Awaiting QR label generation or retirement sign-off'],
-  },
-};
-
-const INITIAL_QR_RECORDS = INITIAL_ASSETS.map((asset) => {
-  const override = INITIAL_QR_OVERRIDES[asset.id];
-  return {
-    id: asset.id,
-    name: asset.name,
-    dept: asset.dept,
-    location: asset.location,
-    serial: asset.serial,
-    assetStatus: asset.status,
-    condition: asset.condition,
-    generatedDate: override?.generatedDate || '2026-11-15',
-    lastScanned: override?.lastScanned || '3 days ago',
-    qrStatus: override?.qrStatus || 'Generated',
-    version: override?.version || 1,
-    history: override?.history || [`2026-11-15 — QR code generated for ${asset.id}`],
-  };
-});
-
 function buildQrPayload(record) {
+  if (!record) return '';
   return JSON.stringify({
     type: 'SMART_CAMPUS_ASSET',
     assetId: record.id,
+    dbId: record._id,
     serial: record.serial,
     dept: record.dept,
     v: record.version,
@@ -103,8 +34,8 @@ function parseScannedCode(raw) {
   if (!text) return '';
   try {
     const parsed = JSON.parse(text);
-    if (parsed && parsed.assetId) {
-      return String(parsed.assetId).trim().toUpperCase();
+    if (parsed && (parsed.assetId || parsed.dbId)) {
+      return String(parsed.assetId || parsed.dbId).trim().toUpperCase();
     }
   } catch {
     // Plain Asset ID text
@@ -114,33 +45,46 @@ function parseScannedCode(raw) {
 
 /**
  * QR Code Tracking page recreated from qr_code_tracking.html with real qrcode.react
- * generation/PNG export/print and html5-qrcode camera + manual scanning.
+ * generation/PNG export/print and html5-qrcode camera + manual scanning backed by MongoDB.
  */
 export default function QRTracking() {
-  const { globalSearch, assets, logAssetEvent } = useAppState();
+  const { globalSearch, assets, departments, historyEvents, recordQrScan, regenerateQr } = useAppState();
   const toast = useToast();
 
-  const [rawQrRecords, setQrRecords] = useState(INITIAL_QR_RECORDS);
-  const qrRecords = useMemo(
-    () =>
-      rawQrRecords.map((r) => {
-        const live = assets.find((a) => a.id === r.id);
-        return live
-          ? {
-              ...r,
-              name: live.name,
-              dept: live.dept,
-              location: live.location,
-              assetStatus: live.status,
-              condition: live.condition,
-            }
-          : r;
-      }),
-    [rawQrRecords, assets]
-  );
-  const [selectedAssetId, setSelectedAssetId] = useState(INITIAL_QR_RECORDS[0].id);
-  const [scannedTodayCount, setScannedTodayCount] = useState(145);
+  const qrRecords = useMemo(() => {
+    return assets.map((asset) => {
+      const displayId = asset.assetCode || asset.id;
+      const qrHist = historyEvents
+        .filter(
+          (ev) =>
+            (ev.assetId === asset._id ||
+              ev.assetId === asset.id ||
+              ev.assetId === displayId) &&
+            ['QR Scanned', 'QR Generated', 'Asset Created'].includes(ev.type)
+        )
+        .map((ev) => `${ev.datetime || ev.date} — ${ev.description || ev.type} (${ev.performedBy})`);
 
+      return {
+        _id: asset._id,
+        id: displayId,
+        name: asset.name,
+        dept: asset.dept || '—',
+        location: asset.location || 'Campus',
+        serial: asset.serial || asset.serialNumber || '—',
+        assetStatus: asset.status,
+        condition: asset.condition,
+        generatedDate: asset.createdAt ? String(asset.createdAt).slice(0, 10) : '—',
+        lastScanned: asset.lastScannedAt
+          ? new Date(asset.lastScannedAt).toLocaleString()
+          : 'Never',
+        qrStatus: asset.qrCodeData || asset.assetCode ? 'Generated' : 'Pending',
+        version: asset.qrVersion || 1,
+        history: qrHist.length > 0 ? qrHist : [`${asset.createdAt ? String(asset.createdAt).slice(0, 10) : 'Registered'} — QR payload ready for ${displayId}`],
+      };
+    });
+  }, [assets, historyEvents]);
+
+  const [selectedAssetId, setSelectedAssetId] = useState('');
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraMessage, setCameraMessage] = useState(
     'Camera scanner idle. Click "Start Camera" or enter an Asset ID below.'
@@ -148,6 +92,7 @@ export default function QRTracking() {
   const [manualInput, setManualInput] = useState('');
   const [scanError, setScanError] = useState('');
   const [scanResult, setScanResult] = useState(null);
+  const [scanning, setScanning] = useState(false);
 
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
@@ -160,12 +105,12 @@ export default function QRTracking() {
   const html5QrRef = useRef(null);
 
   const selectedRecord = useMemo(
-    () => qrRecords.find((r) => r.id === selectedAssetId) || qrRecords[0],
+    () => qrRecords.find((r) => r.id === selectedAssetId || r._id === selectedAssetId) || qrRecords[0] || null,
     [qrRecords, selectedAssetId]
   );
 
   const detailsRecord = useMemo(
-    () => qrRecords.find((r) => r.id === detailsRecordId) || null,
+    () => qrRecords.find((r) => r.id === detailsRecordId || r._id === detailsRecordId) || null,
     [qrRecords, detailsRecordId]
   );
 
@@ -192,19 +137,21 @@ export default function QRTracking() {
     return filteredRecords.slice(start, start + PAGE_SIZE);
   }, [filteredRecords, safePage]);
 
+  const scannedTodayCount = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    return historyEvents.filter((ev) => ev.type === 'QR Scanned' && ev.date === today).length;
+  }, [historyEvents]);
+
   const kpis = useMemo(() => {
-    const generatedDelta =
-      qrRecords.filter((r) => r.qrStatus === 'Generated').length -
-      INITIAL_QR_RECORDS.filter((r) => r.qrStatus === 'Generated').length;
-    const total = 2450;
-    const generated = 2300 + generatedDelta;
+    const total = qrRecords.length;
+    const generated = qrRecords.filter((r) => r.qrStatus === 'Generated').length;
     const pending = Math.max(0, total - generated);
     return {
       total,
       generated,
-      generatedPct: ((generated / total) * 100).toFixed(1),
+      generatedPct: total > 0 ? ((generated / total) * 100).toFixed(1) : '0.0',
       pending,
-      pendingPct: ((pending / total) * 100).toFixed(1),
+      pendingPct: total > 0 ? ((pending / total) * 100).toFixed(1) : '0.0',
     };
   }, [qrRecords]);
 
@@ -269,72 +216,73 @@ export default function QRTracking() {
     }
   };
 
-  const performScan = (rawValue, sourceLabel = 'Manual QR scan') => {
-    const assetId = parseScannedCode(rawValue);
+  const performScan = async (rawValue, sourceLabel = 'Manual QR scan') => {
+    const assetCode = parseScannedCode(rawValue);
     setScanError('');
     setScanResult(null);
 
-    if (!assetId) {
+    if (!assetCode) {
       setScanError('Please enter an Asset ID to scan (e.g., AST-2041).');
       return;
     }
 
-    const found = qrRecords.find((r) => r.id.toUpperCase() === assetId);
-    if (!found) {
-      setScanError(`Invalid QR code: "${assetId}" was not found in the campus registry.`);
-      return;
+    setScanning(true);
+    try {
+      const lookupRes = await assetService.lookupByCode(assetCode);
+      const foundDoc = lookupRes?.data;
+      if (!foundDoc?._id) {
+        setScanError(`Invalid QR code: "${assetCode}" was not found or has been deleted.`);
+        return;
+      }
+
+      const scanRes = await recordQrScan(foundDoc._id, sourceLabel);
+      const adapted = adaptAsset(scanRes || foundDoc);
+      const displayId = adapted.assetCode || adapted.id;
+
+      const updatedRecord = {
+        _id: adapted._id,
+        id: displayId,
+        name: adapted.name,
+        dept: adapted.dept || '—',
+        location: adapted.location || 'Campus',
+        serial: adapted.serial || '—',
+        assetStatus: adapted.status,
+        condition: adapted.condition,
+        version: adapted.qrVersion || 1,
+        qrStatus: 'Generated',
+        lastScanned: adapted.lastScannedAt
+          ? new Date(adapted.lastScannedAt).toLocaleString()
+          : 'Just now',
+        history: [`Just now — ${sourceLabel} verified & persisted`],
+      };
+
+      setScanResult(updatedRecord);
+      if (['Under Maintenance', 'Damaged'].includes(adapted.status)) {
+        toast.warning(`Scanned ${displayId} (${adapted.name}) — Status: ${adapted.status}`);
+      } else {
+        toast.success(`Verified ${displayId} (${adapted.name}) in database.`);
+      }
+    } catch (err) {
+      const msg =
+        err.response?.data?.message ||
+        `Invalid QR code: "${assetCode}" was not found or access denied.`;
+      setScanError(msg);
+      toast.error(msg);
+    } finally {
+      setScanning(false);
     }
-
-    const updatedRecord = {
-      ...found,
-      lastScanned: 'Just now',
-      history: [`Just now — ${sourceLabel} verified by Super Admin`, ...found.history],
-    };
-
-    setQrRecords((prev) => prev.map((r) => (r.id === found.id ? updatedRecord : r)));
-    setScannedTodayCount((c) => c + 1);
-    setScanResult(updatedRecord);
-    logAssetEvent({
-      assetId: found.id,
-      assetName: found.name,
-      type: 'QR Scanned',
-      description: `${sourceLabel} verified at ${found.location}.`,
-      prevValue: found.lastScanned,
-      newValue: `Verified (${found.location})`,
-      dept: found.dept,
-    });
-    toast.success(`Verified ${found.id} (${found.name}).`);
   };
 
-  const regenerateRecord = (assetId, actionLabel = 'Generated') => {
-    const target = qrRecords.find((r) => r.id === assetId);
+  const regenerateRecord = async (assetId, actionLabel = 'Regenerated') => {
+    const target = qrRecords.find((r) => r.id === assetId || r._id === assetId);
     if (!target) return;
 
-    const today = new Date().toISOString().slice(0, 10);
-    setQrRecords((prev) =>
-      prev.map((r) =>
-        r.id === assetId
-          ? {
-              ...r,
-              version: r.version + 1,
-              qrStatus: 'Generated',
-              generatedDate: today,
-              history: [`Today — QR code ${actionLabel.toLowerCase()} by Super Admin`, ...r.history],
-            }
-          : r
-      )
-    );
-    logAssetEvent({
-      assetId: target.id,
-      assetName: target.name,
-      type: 'QR Generated',
-      description: `QR label ${actionLabel.toLowerCase()} (v${target.version + 1}).`,
-      prevValue: `v${target.version}`,
-      newValue: `v${target.version + 1}`,
-      dept: target.dept,
-      date: today,
-    });
-    toast.success(`${actionLabel} QR code for ${target.id} (${target.name}).`);
+    try {
+      const updated = await regenerateQr(target._id || target.id);
+      toast.success(`${actionLabel} QR code for ${target.id} (v${updated?.qrVersion || target.version + 1}).`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to regenerate QR code');
+    }
   };
 
   const handleDownloadPng = (record = selectedRecord) => {
@@ -591,7 +539,7 @@ export default function QRTracking() {
               </label>
               <select
                 id="qr-asset-select"
-                value={selectedAssetId}
+                value={selectedRecord?.id || ''}
                 onChange={(e) => setSelectedAssetId(e.target.value)}
                 className="w-full px-3 py-2 rounded bg-light-surface-container-low border border-light-outline-variant text-body-sm font-body text-light-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
               >
@@ -609,7 +557,7 @@ export default function QRTracking() {
                   Asset ID
                 </p>
                 <p className="font-mono text-mono-sm text-light-on-surface mt-0.5">
-                  {selectedRecord.id}
+                  {selectedRecord?.id || '—'}
                 </p>
               </div>
               <div>
@@ -617,7 +565,7 @@ export default function QRTracking() {
                   Asset Name
                 </p>
                 <p className="font-body text-body-sm text-light-on-surface mt-0.5 truncate">
-                  {selectedRecord.name}
+                  {selectedRecord?.name || 'No asset selected'}
                 </p>
               </div>
               <div>
@@ -625,7 +573,7 @@ export default function QRTracking() {
                   Department
                 </p>
                 <p className="font-body text-body-sm text-light-on-surface mt-0.5">
-                  {selectedRecord.dept}
+                  {selectedRecord?.dept || '—'}
                 </p>
               </div>
               <div>
@@ -633,7 +581,7 @@ export default function QRTracking() {
                   Location
                 </p>
                 <p className="font-body text-body-sm text-light-on-surface mt-0.5">
-                  {selectedRecord.location}
+                  {selectedRecord?.location || '—'}
                 </p>
               </div>
             </div>
@@ -663,13 +611,13 @@ export default function QRTracking() {
               </div>
               <div className="flex-1 min-w-0 text-center sm:text-left">
                 <p className="font-title text-title-sm text-light-on-surface">
-                  {selectedRecord.name}
+                  {selectedRecord?.name || 'No Asset Selected'}
                 </p>
                 <p className="font-mono text-mono-sm text-light-on-surface-variant mt-0.5">
-                  {selectedRecord.id} · {selectedRecord.dept} · {selectedRecord.location}
+                  {selectedRecord ? `${selectedRecord.id} · ${selectedRecord.dept} · ${selectedRecord.location}` : '—'}
                 </p>
                 <p className="font-body text-body-sm text-light-on-surface-variant mt-2">
-                  Ready for thermal label printing or PNG asset tagging (v{selectedRecord.version}).
+                  Ready for thermal label printing or PNG asset tagging (v{selectedRecord?.version || 1}).
                 </p>
               </div>
             </div>
@@ -678,7 +626,8 @@ export default function QRTracking() {
           <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-light-outline-variant">
             <button
               type="button"
-              onClick={() => regenerateRecord(selectedRecord.id, 'Generated')}
+              disabled={!selectedRecord}
+              onClick={() => selectedRecord && regenerateRecord(selectedRecord.id, 'Generated')}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-opacity duration-state-change"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -891,7 +840,7 @@ export default function QRTracking() {
                   setCurrentPage(1);
                 }}
                 allLabel="All Departments"
-                options={ASSET_DEPARTMENTS}
+                options={departments.map((d) => d.code).filter(Boolean)}
               />
               <FilterDropdown
                 id="qr-status-filter"

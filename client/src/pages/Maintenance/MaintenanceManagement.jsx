@@ -76,13 +76,15 @@ export default function MaintenanceManagement() {
 
   const filteredRequests = useMemo(() => {
     const filtered = maintenanceRequests.filter((r) => {
+      const q = effectiveQuery;
       const matchesQuery =
-        !effectiveQuery ||
-        r.id.toLowerCase().includes(effectiveQuery) ||
-        r.assetName.toLowerCase().includes(effectiveQuery) ||
-        r.assetId.toLowerCase().includes(effectiveQuery) ||
-        r.issue.toLowerCase().includes(effectiveQuery) ||
-        r.technician.toLowerCase().includes(effectiveQuery);
+        !q ||
+        String(r.id || '').toLowerCase().includes(q) ||
+        String(r.ticketCode || '').toLowerCase().includes(q) ||
+        String(r.assetName || '').toLowerCase().includes(q) ||
+        String(r.assetId || '').toLowerCase().includes(q) ||
+        String(r.issue || '').toLowerCase().includes(q) ||
+        String(r.technician || '').toLowerCase().includes(q);
       const matchesDept = deptFilter === 'all' || r.dept === deptFilter;
       const matchesPriority = priorityFilter === 'all' || r.priority === priorityFilter;
       const matchesStatus = statusFilter === 'all' || r.status === statusFilter;
@@ -158,27 +160,35 @@ export default function MaintenanceManagement() {
     setCurrentPage(1);
   };
 
-  const handleCreateSubmit = (payload) => {
-    const result = createMaintenanceRequest(payload);
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
+  const handleCreateSubmit = async (payload) => {
+    try {
+      const result = await createMaintenanceRequest(payload);
+      if (!result?.ok) {
+        toast.error(result?.error || 'Failed to create maintenance request');
+        return;
+      }
+      setCreateOpen(false);
+      setCurrentPage(1);
+      toast.success(
+        `Request ${result.request.id} created. ${result.request.assetId} marked Under Maintenance.`
+      );
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to create request');
     }
-    setCreateOpen(false);
-    setCurrentPage(1);
-    toast.success(
-      `Request ${result.request.id} created. ${result.request.assetId} marked Under Maintenance.`
-    );
   };
 
-  const handleUpdateSubmit = (id, updates) => {
-    const result = updateMaintenanceRequest(id, updates);
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
+  const handleUpdateSubmit = async (id, updates) => {
+    try {
+      const result = await updateMaintenanceRequest(id, updates);
+      if (!result?.ok) {
+        toast.error(result?.error || 'Failed to update maintenance request');
+        return;
+      }
+      setDetailsRequestId(null);
+      toast.success(`Request ${id} updated (${result.request.status}).`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to update request');
     }
-    setDetailsRequestId(null);
-    toast.success(`Request ${id} updated (${result.request.status}).`);
   };
 
   const handleExportCsv = () => {
@@ -218,9 +228,13 @@ export default function MaintenanceManagement() {
     toast.success(`Exported ${filteredRequests.length} maintenance report(s).`);
   };
 
-  const handleLogPreventive = (schedule) => {
-    logPreventiveCheck(schedule.id);
-    toast.success(`Logged preventive check for ${schedule.title}.`);
+  const handleLogPreventive = async (schedule) => {
+    try {
+      await logPreventiveCheck(schedule._id || schedule.id);
+      toast.success(`Logged preventive check for ${schedule.title}.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to log preventive check');
+    }
   };
 
   const columns = [
@@ -505,7 +519,7 @@ export default function MaintenanceManagement() {
             <div className="hidden md:block">
               <DataTable
                 columns={columns}
-                data={pagedRequests}
+                rows={pagedRequests}
                 keyExtractor={(r) => r.id}
                 sortBy={sortBy}
                 sortDir={sortDir}

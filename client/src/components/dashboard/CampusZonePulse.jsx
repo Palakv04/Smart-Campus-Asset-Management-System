@@ -1,71 +1,52 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-
-const CAMPUS_ZONES = [
-  {
-    code: 'CSE',
-    name: 'Computer Science & AI',
-    assets: 340,
-    utilization: 88,
-    status: '1 Ticket',
-    healthy: false,
-    highlight: 'AI & ML Lab 304',
-  },
-  {
-    code: 'ECE',
-    name: 'Electronics & Comm.',
-    assets: 245,
-    utilization: 79,
-    status: '1 Ticket',
-    healthy: false,
-    highlight: 'VLSI Bench 102',
-  },
-  {
-    code: 'MECH',
-    name: 'Mechanical & CAD',
-    assets: 210,
-    utilization: 74,
-    status: 'Optimal',
-    healthy: true,
-    highlight: 'CAD Studio 2',
-  },
-  {
-    code: 'EEE',
-    name: 'Electrical & Power',
-    assets: 185,
-    utilization: 81,
-    status: 'Optimal',
-    healthy: true,
-    highlight: 'Power Systems Lab',
-  },
-  {
-    code: 'CIVIL',
-    name: 'Civil & Structural',
-    assets: 140,
-    utilization: 69,
-    status: 'Optimal',
-    healthy: true,
-    highlight: 'Survey Lab',
-  },
-  {
-    code: 'ADMIN',
-    name: 'Admin & IT Cell',
-    assets: 130,
-    utilization: 92,
-    status: '1 Ticket',
-    healthy: false,
-    highlight: 'Server Rack B',
-  },
-];
+import { useAppState } from '../../context/AppContext';
 
 /**
- * Interactive Smart Campus zone telemetry strip showing live block utilization and health.
+ * Interactive Smart Campus zone telemetry strip computed from live MongoDB departments, assets, and tickets.
  */
 export default function CampusZonePulse() {
   const navigate = useNavigate();
-  const [selectedCode, setSelectedCode] = useState('CSE');
+  const { departments, assets, maintenanceRequests, currentUser } = useAppState();
+  const [selectedCode, setSelectedCode] = useState('');
 
-  const activeZone = CAMPUS_ZONES.find((z) => z.code === selectedCode) || CAMPUS_ZONES[0];
+  const zones = useMemo(() => {
+    const isGlobal = currentUser?.role === 'Super Admin';
+    const userDeptId = currentUser?.department?._id || currentUser?.department;
+
+    const visibleDepts = isGlobal
+      ? departments
+      : departments.filter((d) => !userDeptId || d._id === userDeptId || d.code === currentUser?.departmentCode);
+
+    return visibleDepts.slice(0, 6).map((dept) => {
+      const deptAssets = assets.filter(
+        (a) => a.dept === dept.code || a.department?._id === dept._id || a.department === dept._id
+      );
+      const assignedCount = deptAssets.filter((a) => a.status === 'Assigned').length;
+      const openTickets = maintenanceRequests.filter(
+        (m) =>
+          (m.dept === dept.code || m.department?._id === dept._id) &&
+          ['Pending', 'Approved', 'In Progress'].includes(m.status)
+      ).length;
+      const utilization = deptAssets.length > 0 ? Math.round((assignedCount / deptAssets.length) * 100) : 0;
+
+      return {
+        code: dept.code,
+        name: dept.name,
+        assets: deptAssets.length,
+        utilization,
+        status: openTickets > 0 ? `${openTickets} Ticket${openTickets > 1 ? 's' : ''}` : 'Optimal',
+        healthy: openTickets === 0,
+        highlight: dept.building || dept.name,
+      };
+    });
+  }, [departments, assets, maintenanceRequests, currentUser]);
+
+  const activeZone = zones.find((z) => z.code === selectedCode) || zones[0] || null;
+
+  if (zones.length === 0) {
+    return null;
+  }
 
   return (
     <section
@@ -90,26 +71,30 @@ export default function CampusZonePulse() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            Focus: <strong className="text-light-on-surface">{activeZone.highlight}</strong>
-          </span>
-          <button
-            type="button"
-            onClick={() => navigate('/departments')}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-light-outline-variant text-light-primary hover:bg-light-primary-container/30 transition-colors font-label text-label-md"
-          >
-            <span>Departments</span>
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-              arrow_forward
+          {activeZone ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              Focus: <strong className="text-light-on-surface">{activeZone.highlight}</strong>
             </span>
-          </button>
+          ) : null}
+          {['Super Admin', 'Department Admin'].includes(currentUser?.role) ? (
+            <button
+              type="button"
+              onClick={() => navigate('/departments')}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-light-outline-variant text-light-primary hover:bg-light-primary-container/30 transition-colors font-label text-label-md"
+            >
+              <span>Departments</span>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                arrow_forward
+              </span>
+            </button>
+          ) : null}
         </div>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {CAMPUS_ZONES.map((zone) => {
-          const isSelected = zone.code === selectedCode;
+        {zones.map((zone) => {
+          const isSelected = zone.code === (activeZone?.code || selectedCode);
           return (
             <button
               key={zone.code}

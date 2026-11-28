@@ -1,7 +1,11 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { ToastProvider } from './context/ToastContext';
+import ProtectedRoute from './components/auth/ProtectedRoute';
 import DashboardLayout from './components/layout/DashboardLayout';
+import Login from './pages/Auth/Login';
+import Register from './pages/Auth/Register';
+import Unauthorized from './pages/Auth/Unauthorized';
 import SuperAdminDashboard from './pages/Dashboard/SuperAdminDashboard';
 import UserManagement from './pages/Users/UserManagement';
 import DepartmentsManagement from './pages/Departments/DepartmentsManagement';
@@ -23,22 +27,41 @@ function App() {
       <AppProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<DashboardLayout />}>
-              <Route index element={<SuperAdminDashboard />} />
-              <Route path="users" element={<UserManagement />} />
-              <Route path="departments" element={<DepartmentsManagement />} />
-              <Route path="assets" element={<AssetInventory />} />
-              <Route path="qr-tracking" element={<QRTracking />} />
-              <Route path="assignments" element={<AssetAssignments />} />
-              <Route path="maintenance" element={<MaintenanceManagement />} />
-              <Route path="asset-history" element={<AssetHistory />} />
-              <Route path="notices" element={<NoticeManagement />} />
-              <Route path="display-screens" element={<DisplayScreens />} />
-              <Route path="notifications" element={<Notifications />} />
-              <Route path="analytics" element={<AnalyticsReports />} />
-              <Route path="ai-assistant" element={<AIAssistant />} />
-              <Route path="settings" element={<SystemSettings />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+            {/* Public Authentication Routes */}
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/unauthorized" element={<Unauthorized />} />
+
+            {/* Protected Campus Workspace */}
+            <Route element={<ProtectedRoute />}>
+              <Route path="/" element={<DashboardLayout />}>
+                <Route index element={<SuperAdminDashboard />} />
+
+                <Route element={<ProtectedRoute allowedRoles={['Super Admin', 'Department Admin']} />}>
+                  <Route path="users" element={<UserManagement />} />
+                  <Route path="departments" element={<DepartmentsManagement />} />
+                  <Route path="display-screens" element={<DisplayScreens />} />
+                  <Route path="analytics" element={<AnalyticsReports />} />
+                </Route>
+
+                <Route
+                  element={
+                    <ProtectedRoute allowedRoles={['Super Admin', 'Department Admin', 'Faculty']} />
+                  }
+                >
+                  <Route path="maintenance" element={<MaintenanceManagement />} />
+                  <Route path="asset-history" element={<AssetHistory />} />
+                </Route>
+
+                <Route path="assets" element={<AssetInventory />} />
+                <Route path="qr-tracking" element={<QRTracking />} />
+                <Route path="assignments" element={<AssetAssignments />} />
+                <Route path="notices" element={<NoticeManagement />} />
+                <Route path="notifications" element={<Notifications />} />
+                <Route path="ai-assistant" element={<AIAssistant />} />
+                <Route path="settings" element={<SystemSettings />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
             </Route>
           </Routes>
         </BrowserRouter>

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useAppState } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
 import { exportToCsv } from '../../utils/exportCsv';
-import { INITIAL_USERS } from '../../utils/userHelpers';
 import StatCard from '../../components/common/StatCard';
 import SearchBar from '../../components/common/SearchBar';
 import FilterDropdown from '../../components/common/FilterDropdown';
@@ -15,16 +14,16 @@ import UserFormModal from '../../components/modals/UserFormModal';
 import UserDetailsModal from '../../components/modals/UserDetailsModal';
 
 const ROLE_TONES = {
-  Admin: 'primary',
+  'Super Admin': 'primary',
+  'Department Admin': 'info',
   Faculty: 'primary',
-  'Lab Staff': 'info',
   Student: 'neutral',
 };
 
 const AVATAR_TONES = {
-  Admin: 'bg-light-primary text-light-on-primary',
+  'Super Admin': 'bg-light-primary text-light-on-primary',
+  'Department Admin': 'bg-info-container text-on-info-container',
   Faculty: 'bg-light-primary-container text-light-on-primary-container',
-  'Lab Staff': 'bg-info-container text-on-info-container',
   Student: 'bg-light-secondary-container text-light-on-secondary-container',
 };
 
@@ -45,10 +44,21 @@ const PAGE_SIZE = 6;
  * User Management module accurately recreated from user_management.html.
  */
 export default function UserManagement() {
-  const { globalSearch } = useAppState();
+  const {
+    globalSearch,
+    users,
+    departments,
+    createUser,
+    updateUser,
+    deleteUser,
+  } = useAppState();
   const toast = useToast();
 
-  const [users, setUsers] = useState(INITIAL_USERS);
+  const deptOptions = useMemo(
+    () => departments.map((d) => d.code).filter(Boolean),
+    [departments]
+  );
+
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [deptFilter, setDeptFilter] = useState('all');
@@ -62,16 +72,23 @@ export default function UserManagement() {
 
   const effectiveQuery = (search || globalSearch).trim().toLowerCase();
 
+  const getDeptLabel = (u) =>
+    u?.dept ||
+    (typeof u?.department === 'string'
+      ? u.department
+      : u?.department?.code || u?.department?.name || 'Unassigned');
+
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
+      const deptLabel = getDeptLabel(u);
       const matchesQuery =
         !effectiveQuery ||
-        [u.id, u.name, u.email, u.role, u.department, u.status]
+        [u.userCode || u.id, u.name, u.email, u.role, deptLabel, u.status]
           .join(' ')
           .toLowerCase()
           .includes(effectiveQuery);
       const matchesRole = roleFilter === 'all' || u.role === roleFilter;
-      const matchesDept = deptFilter === 'all' || u.department === deptFilter;
+      const matchesDept = deptFilter === 'all' || deptLabel === deptFilter;
       const matchesStatus = statusFilter === 'all' || u.status === statusFilter;
       return matchesQuery && matchesRole && matchesDept && matchesStatus;
     });
@@ -85,21 +102,11 @@ export default function UserManagement() {
   }, [filteredUsers, safePage]);
 
   const stats = useMemo(() => {
-    const delta = users.length - INITIAL_USERS.length;
-    const totalCount = 850 + delta;
-    const activeDelta =
-      users.filter((u) => u.status === 'Active').length -
-      INITIAL_USERS.filter((u) => u.status === 'Active').length;
-    const activeCount = 790 + activeDelta;
+    const totalCount = users.length;
+    const activeCount = users.filter((u) => u.status === 'Active').length;
     const activePct = totalCount > 0 ? ((activeCount / totalCount) * 100).toFixed(1) : '0.0';
-    const facultyDelta =
-      users.filter((u) => u.role === 'Faculty').length -
-      INITIAL_USERS.filter((u) => u.role === 'Faculty').length;
-    const facultyCount = 120 + facultyDelta;
-    const studentDelta =
-      users.filter((u) => u.role === 'Student').length -
-      INITIAL_USERS.filter((u) => u.role === 'Student').length;
-    const studentCount = 700 + studentDelta;
+    const facultyCount = users.filter((u) => u.role === 'Faculty').length;
+    const studentCount = users.filter((u) => u.role === 'Student').length;
     const studentPct = totalCount > 0 ? ((studentCount / totalCount) * 100).toFixed(1) : '0.0';
 
     return {
@@ -117,57 +124,61 @@ export default function UserManagement() {
     setFormOpen(true);
   };
 
-  const handleSubmitForm = (formData) => {
+  const handleSubmitForm = async (formData) => {
     if (editingUser) {
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === editingUser.id
-            ? {
-                ...u,
-                ...formData,
-                initials: getInitials(formData.name),
-                roleTone: ROLE_TONES[formData.role] || 'neutral',
-                avatarTone: AVATAR_TONES[formData.role] || AVATAR_TONES.Student,
-              }
-            : u
-        )
-      );
-      toast.success(`Updated user ${formData.name}.`);
+      try {
+        const userId = editingUser._id || editingUser.id;
+        if (updateUser) {
+          await updateUser(userId, formData);
+        }
+        toast.success(`Updated user ${formData.name}.`);
+      } catch (err) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to update user');
+      }
     } else {
-      const nextNum =
-        users.reduce((max, u) => {
-          const n = Number(u.id.replace(/\D/g, '')) || 1000;
-          return Math.max(max, n);
-        }, 1042) + 1;
-      const newUser = {
-        id: `USR-${nextNum}`,
-        initials: getInitials(formData.name),
-        avatarTone: AVATAR_TONES[formData.role] || AVATAR_TONES.Student,
-        roleTone: ROLE_TONES[formData.role] || 'neutral',
-        ...formData,
-      };
-      setUsers((prev) => [newUser, ...prev]);
-      setCurrentPage(1);
-      toast.success(`Added user ${newUser.name} (${newUser.id}).`);
+      try {
+        if (createUser) {
+          await createUser({
+            ...formData,
+            password: formData.password || 'Campus@1234',
+          });
+        }
+        setCurrentPage(1);
+        toast.success(`Added user ${formData.name}.`);
+      } catch (err) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to create user');
+      }
     }
     setFormOpen(false);
     setEditingUser(null);
   };
 
-  const handleToggleStatus = (user) => {
+  const handleToggleStatus = async (user) => {
     const nextStatus = user.status === 'Active' ? 'Inactive' : 'Active';
-    setUsers((prev) =>
-      prev.map((u) => (u.id === user.id ? { ...u, status: nextStatus } : u))
-    );
-    setDetailsUser((prev) => (prev && prev.id === user.id ? { ...prev, status: nextStatus } : prev));
-    toast.info(`${user.name} marked as ${nextStatus}.`);
+    try {
+      if (updateUser) {
+        await updateUser(user._id || user.id, { status: nextStatus });
+      }
+      setDetailsUser((prev) => (prev && prev.id === user.id ? { ...prev, status: nextStatus } : prev));
+      toast.info(`${user.name} marked as ${nextStatus}.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to update status');
+    }
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
-    if (detailsUser?.id === deleteTarget.id) setDetailsUser(null);
-    toast.success(`Removed user ${deleteTarget.name} (${deleteTarget.id}).`);
+    try {
+      if (deleteUser) {
+        await deleteUser(deleteTarget._id || deleteTarget.id);
+      }
+      if (detailsUser?.id === deleteTarget.id || detailsUser?._id === deleteTarget._id) {
+        setDetailsUser(null);
+      }
+      toast.success(`Removed user ${deleteTarget.name} (${deleteTarget.id}).`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to delete user');
+    }
     setDeleteTarget(null);
   };
 
@@ -175,11 +186,11 @@ export default function UserManagement() {
     exportToCsv({
       filename: 'campus-users.csv',
       headers: [
-        { key: 'id', label: 'User ID' },
+        { key: 'userCode', label: 'User ID' },
         { key: 'name', label: 'Name' },
         { key: 'email', label: 'Email' },
         { key: 'role', label: 'Role' },
-        { key: 'department', label: 'Department' },
+        { key: 'dept', label: 'Department' },
         { key: 'assignedAssets', label: 'Assigned Assets' },
         { key: 'status', label: 'Status' },
       ],
@@ -193,7 +204,9 @@ export default function UserManagement() {
       key: 'id',
       label: 'User ID',
       render: (row) => (
-        <span className="font-mono text-mono-sm text-light-on-surface">{row.id}</span>
+        <span className="font-mono text-mono-sm text-light-on-surface">
+          {row.userCode || row.id}
+        </span>
       ),
     },
     {
@@ -202,7 +215,9 @@ export default function UserManagement() {
       render: (row) => (
         <div className="flex items-center gap-3">
           <div
-            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${row.avatarTone}`}
+            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+              AVATAR_TONES[row.role] || row.avatarTone
+            }`}
           >
             <span className="font-label text-label-sm">{row.initials}</span>
           </div>
@@ -216,25 +231,30 @@ export default function UserManagement() {
     {
       key: 'role',
       label: 'Role',
-      render: (row) => <StatusBadge label={row.role} tone={row.roleTone} />,
+      render: (row) => (
+        <StatusBadge label={row.role} tone={ROLE_TONES[row.role] || row.roleTone} />
+      ),
     },
     {
       key: 'department',
       label: 'Department',
       render: (row) => (
         <span className="font-body text-body-sm text-light-on-surface-variant">
-          {row.department}
+          {getDeptLabel(row)}
         </span>
       ),
     },
     {
       key: 'assignedAssets',
       label: 'Assigned Assets',
-      render: (row) => (
-        <span className="font-body text-body-sm text-light-on-surface tabular-nums">
-          {row.assignedAssets} {row.assignedAssets === 1 ? 'asset' : 'assets'}
-        </span>
-      ),
+      render: (row) => {
+        const count = row.assignedAssets ?? 0;
+        return (
+          <span className="font-body text-body-sm text-light-on-surface tabular-nums">
+            {count} {count === 1 ? 'asset' : 'assets'}
+          </span>
+        );
+      },
     },
     {
       key: 'status',
@@ -375,7 +395,7 @@ export default function UserManagement() {
                   setCurrentPage(1);
                 }}
                 allLabel="All Roles"
-                options={['Admin', 'Faculty', 'Lab Staff', 'Student']}
+                options={['Super Admin', 'Department Admin', 'Faculty', 'Student']}
               />
               <FilterDropdown
                 id="dept-filter"
@@ -385,7 +405,7 @@ export default function UserManagement() {
                   setCurrentPage(1);
                 }}
                 allLabel="All Departments"
-                options={['CSE', 'ECE', 'MECH', 'EEE', 'IT Cell']}
+                options={deptOptions}
               />
               <FilterDropdown
                 id="status-filter"
