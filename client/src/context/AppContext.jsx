@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import api from '../services/api';
+import { connectSocket, disconnectSocket, onSocketEvent } from '../services/socketService';
 import assetService from '../services/assetService';
 import assignmentService from '../services/assignmentService';
 import maintenanceService from '../services/maintenanceService';
@@ -30,6 +31,7 @@ const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
   const [globalSearch, setGlobalSearch] = useState('');
+  const socketCleanupRef = useRef([]);
 
   // Domain state collections populated from backend
   const [assets, setAssets] = useState([]);
@@ -62,11 +64,11 @@ export function AppProvider({ children }) {
   const [dataError, setDataError] = useState(null);
 
   const [systemSettings, setSystemSettings] = useState({
-    institutionName: 'Smart Campus Institute of Technology',
+    institutionName: 'Shri Ram Institute of Technology, Jabalpur',
     timezone: 'IST',
-    address: 'Sector 14, Knowledge Park, Bengaluru, Karnataka 560064',
-    contactEmail: 'admin@smartcampus.edu',
-    contactPhone: '+91 80 2845 9100',
+    address: 'Near ITI, Madhotal, Jabalpur, Madhya Pradesh 482002',
+    contactEmail: 'admin@sritjabalpur.ac.in',
+    contactPhone: '',
     requireCoordinatorApproval: true,
     assetPrefix: 'AST-',
     assetStatuses: 'Available, Assigned, Under Maintenance, Retired',
@@ -242,6 +244,105 @@ export function AppProvider({ children }) {
     hydrateSession();
   }, [hydrateSession]);
 
+  // Socket.IO: connect when user is authenticated, disconnect on logout/unmount
+  useEffect(() => {
+    if (!currentUser) {
+      disconnectSocket();
+      return;
+    }
+
+    const token = localStorage.getItem('scams_token');
+    if (!token) return;
+
+    connectSocket(token);
+
+    // Listen for real-time notification events
+    const unsubNotif = onSocketEvent('notification:new', (payload) => {
+      if (!payload) return;
+      setNotifications((prev) => {
+        const adapted = {
+          id: payload._id || payload.id || `notif-${Date.now()}`,
+          title: payload.title || 'New Notification',
+          desc: payload.message || payload.desc || '',
+          message: payload.message || payload.desc || '',
+          time: payload.createdAt ? new Date(payload.createdAt).toLocaleTimeString() : 'Just now',
+          read: false,
+          relatedRoute: payload.relatedRoute || '/notifications',
+          type: payload.type || 'info',
+        };
+        return [adapted, ...prev];
+      });
+      setHeaderAlerts((prev) => {
+        const alert = {
+          id: payload._id || payload.id || `alert-${Date.now()}`,
+          title: payload.title || 'New Notification',
+          description: payload.message || payload.desc || '',
+          time: 'Just now',
+          unread: true,
+          path: payload.relatedRoute || '/notifications',
+        };
+        return [alert, ...prev].slice(0, 5);
+      });
+    });
+
+    // Listen for asset updates (e.g. status change)
+    const unsubAsset = onSocketEvent('asset:updated', () => {
+      // Silently refresh assets list on update
+      assetService.getAll({ limit: 100 }).then((res) => {
+        const raw = res?.data || [];
+        setAssets(raw.map(adaptAsset));
+      }).catch(() => {});
+    });
+
+    // Listen for assignment changes
+    const unsubAssignment = onSocketEvent('assignment:created', () => {
+      assignmentService.getAll({ limit: 100 }).then((res) => {
+        const raw = res?.data || [];
+        setAssignments(raw.map(adaptAssignment));
+      }).catch(() => {});
+    });
+
+    const unsubAssignmentUpdated = onSocketEvent('assignment:updated', () => {
+      assignmentService.getAll({ limit: 100 }).then((res) => {
+        const raw = res?.data || [];
+        setAssignments(raw.map(adaptAssignment));
+      }).catch(() => {});
+    });
+
+    // Listen for maintenance changes
+    const handleMaint = () => {
+      maintenanceService.getAll({ limit: 100 }).then((res) => {
+        const raw = res?.data || [];
+        setMaintenanceRequests(raw.map(adaptMaintenanceTicket));
+      }).catch(() => {});
+    };
+    const unsubMaintCreated = onSocketEvent('maintenance:created', handleMaint);
+    const unsubMaintUpdated = onSocketEvent('maintenance:updated', handleMaint);
+
+    // Listen for notice changes
+    const handleNotice = () => {
+      noticeService.getAll({ limit: 100 }).then((res) => {
+        const raw = res?.data || [];
+        setNotices(raw.map(adaptNotice));
+      }).catch(() => {});
+    };
+    const unsubNoticeCreated = onSocketEvent('notice:created', handleNotice);
+    const unsubNoticeUpdated = onSocketEvent('notice:updated', handleNotice);
+    const unsubNoticeDeleted = onSocketEvent('notice:deleted', handleNotice);
+
+    return () => {
+      unsubNotif();
+      unsubAsset();
+      unsubAssignment();
+      unsubAssignmentUpdated();
+      unsubMaintCreated();
+      unsubMaintUpdated();
+      unsubNoticeCreated();
+      unsubNoticeUpdated();
+      unsubNoticeDeleted();
+    };
+  }, [currentUser]);
+
   useEffect(() => {
     const handleAuthExpired = () => {
       applyAuthenticatedSession(null, null);
@@ -299,6 +400,7 @@ export function AppProvider({ children }) {
       // Clear local session even if server cookie/token already expired
     } finally {
       localStorage.removeItem('scams_token');
+      disconnectSocket();
       applyAuthenticatedSession(null, null);
     }
   }, [applyAuthenticatedSession]);

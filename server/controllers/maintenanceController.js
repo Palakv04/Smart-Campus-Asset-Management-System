@@ -15,6 +15,7 @@ import {
 } from '../utils/queryHelpers.js';
 import { recordAssetHistory, dispatchNotification } from '../services/auditService.js';
 import { runInTransaction } from '../utils/transaction.js';
+import { emitToDepartment, emitToAll } from '../utils/socketEmitter.js';
 
 export async function listMaintenanceTickets(req, res, next) {
   try {
@@ -186,6 +187,13 @@ export async function createMaintenanceTicket(req, res, next) {
       .populate('reportedBy', 'name email userCode role')
       .lean();
 
+    try {
+      if (asset.department) emitToDepartment(asset.department, 'maintenance:created', populated);
+      emitToAll('asset:updated', { assetId: asset._id });
+    } catch {
+      // Non-blocking
+    }
+
     return sendSuccess(res, {
       statusCode: 201,
       message: 'Maintenance ticket created successfully',
@@ -242,6 +250,12 @@ export async function updateMaintenanceTicket(req, res, next) {
       .populate('reportedBy', 'name email userCode role')
       .populate('assignedTechnician', 'name email userCode phone')
       .lean();
+
+    try {
+      if (ticket.department) emitToDepartment(ticket.department, 'maintenance:updated', populated);
+    } catch {
+      // Non-blocking
+    }
 
     return sendSuccess(res, {
       message: 'Maintenance ticket updated successfully',
@@ -329,6 +343,13 @@ export async function completeMaintenanceTicket(req, res, next) {
       .populate('reportedBy', 'name email userCode role')
       .populate('assignedTechnician', 'name email userCode phone')
       .lean();
+
+    try {
+      if (ticket.department) emitToDepartment(ticket.department, 'maintenance:updated', populated);
+      emitToAll('asset:updated', { assetId: ticket.asset });
+    } catch {
+      // Non-blocking
+    }
 
     return sendSuccess(res, {
       message: 'Maintenance ticket completed successfully',

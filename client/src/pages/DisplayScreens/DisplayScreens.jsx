@@ -343,7 +343,7 @@ export default function DisplayScreens() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 overflow-x-hidden">
       {/* Page Header & Breadcrumb */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -673,8 +673,8 @@ export default function DisplayScreens() {
 
             {/* Simulated Campus Display Bezel */}
             <div className="rounded-lg bg-sidebar text-on-sidebar border-4 border-sidebar-border shadow-lg overflow-hidden">
-              <div className="px-5 py-3 bg-sidebar-hover/80 border-b border-sidebar-border flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
+              <div className="px-5 py-3 bg-sidebar-hover/80 border-b border-sidebar-border flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div className="w-8 h-8 rounded bg-sidebar-active text-on-sidebar-active flex items-center justify-center shrink-0">
                     <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                       school
@@ -682,14 +682,14 @@ export default function DisplayScreens() {
                   </div>
                   <div className="min-w-0">
                     <p className="font-title text-title-sm text-on-sidebar truncate">
-                      Smart Campus Digital Notice Board
+                      SRIT Jabalpur Digital Notice Board
                     </p>
                     <p className="font-label text-label-sm text-sidebar-muted truncate">
                       {previewScreen.id} · {previewScreen.building} — {previewScreen.location}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-4 shrink-0">
+                <div className="flex flex-wrap items-center gap-3">
                   <StatusBadge
                     label={`${previewScreen.status.toUpperCase()} · ${previewScreen.resolution}`}
                     tone={previewScreen.status === 'Online' ? 'success' : 'warning'}
@@ -849,7 +849,7 @@ export default function DisplayScreens() {
                 <p className="font-body text-body-sm truncate">
                   {previewActiveNotices.length > 0
                     ? previewActiveNotices.map((n) => n.title).join('  •  ')
-                    : 'Smart Campus Signage System — Ready for published notice broadcast.'}
+                    : 'SRIT Jabalpur Signage System — Ready for published notice broadcast.'}
                 </p>
               </div>
             </div>

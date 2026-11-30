@@ -1,4 +1,4 @@
-import { TODAY_NOTICE_DATE, isNoticeDisplayable } from './noticeHelpers';
+import { getTodayNoticeDate, isNoticeDisplayable } from './noticeHelpers';
 
 export const SCREEN_BUILDINGS = [
   'Main Academic Block',
@@ -32,7 +32,7 @@ export const INITIAL_PLAYLISTS = [
   { id: 'PL-04', name: 'Library & General Info', durationSeconds: 20 },
 ];
 
-export function getActiveNoticesForScreen(screen, notices, today = TODAY_NOTICE_DATE) {
+export function getActiveNoticesForScreen(screen, notices, today = getTodayNoticeDate()) {
   if (!screen || !Array.isArray(screen.assignedNotices)) return [];
   const sorted = [...screen.assignedNotices].sort((a, b) => (a.order || 0) - (b.order || 0));
 

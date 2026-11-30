@@ -13,6 +13,7 @@ import {
   assertDepartmentAccess,
 } from '../utils/queryHelpers.js';
 import { validateNoticeDates } from '../validators/domainValidators.js';
+import { emitToDepartment, emitToAll } from '../utils/socketEmitter.js';
 
 export async function listNotices(req, res, next) {
   try {
@@ -149,6 +150,13 @@ export async function createNotice(req, res, next) {
       .populate('createdBy', 'name email role')
       .lean();
 
+    try {
+      if (departmentId) emitToDepartment(departmentId, 'notice:created', populated);
+      emitToAll('notice:created', populated);
+    } catch {
+      // Non-blocking
+    }
+
     return sendSuccess(res, {
       statusCode: 201,
       message: 'Notice created successfully',
@@ -198,6 +206,13 @@ export async function updateNotice(req, res, next) {
       .populate('createdBy', 'name email role')
       .lean();
 
+    try {
+      if (notice.department) emitToDepartment(notice.department, 'notice:updated', populated);
+      emitToAll('notice:updated', populated);
+    } catch {
+      // Non-blocking
+    }
+
     return sendSuccess(res, {
       message: 'Notice updated successfully',
       data: populated,
@@ -228,6 +243,12 @@ export async function deleteNotice(req, res, next) {
     );
 
     await Notice.findByIdAndDelete(notice._id);
+
+    try {
+      emitToAll('notice:deleted', { id: notice._id });
+    } catch {
+      // Non-blocking
+    }
 
     return sendSuccess(res, {
       message: 'Notice deleted and purged from all display screen playlists',

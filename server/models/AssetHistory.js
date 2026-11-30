@@ -10,6 +10,7 @@ export const HISTORY_ACTIONS = [
   'Maintenance Completed',
   'Maintenance Rejected',
   'Asset Damaged',
+  'Asset Retired',
   'QR Generated',
   'QR Scanned',
 ];

@@ -2,10 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAppState } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
-import {
-  SUGGESTED_PROMPTS,
-  generateCampusAssistantReply,
-} from '../../utils/aiAssistantEngine';
+import { SUGGESTED_PROMPTS } from '../../utils/aiAssistantEngine';
+import api from '../../services/api';
 import ConfirmationDialog from '../../components/common/ConfirmationDialog';
 
 const INITIAL_SESSIONS = [
@@ -14,25 +12,6 @@ const INITIAL_SESSIONS = [
     title: 'New Campus Operations Session',
     time: 'Active now',
     messages: [],
-  },
-  {
-    id: 'chat-2',
-    title: 'Overdue Returns Check',
-    time: 'Today, 09:15 AM',
-    messages: [
-      {
-        id: 'm-1',
-        role: 'user',
-        text: 'Show overdue asset returns.',
-        time: '09:15 AM',
-      },
-      {
-        id: 'm-2',
-        role: 'ai',
-        text: 'There are 2 overdue asset return(s) right now:\n• ASN-500: Epson Projector (AST-2039) — Assigned to ECE Seminar Hall (ECE), expected 2026-11-18\n• ASN-496: CAD Workstation (AST-2031) — Assigned to Prof. Sanjay Patil (ME), expected 2026-11-15',
-        time: '09:15 AM',
-      },
-    ],
   },
 ];
 
@@ -44,10 +23,7 @@ export default function AIAssistant() {
   const {
     assets,
     assignments,
-    maintenanceRequests,
-    notices,
     displayScreens,
-    notifications,
     currentUser,
   } = useAppState();
   const toast = useToast();
@@ -59,6 +35,8 @@ export default function AIAssistant() {
   const [chatError, setChatError] = useState('');
   const [lastFailedPrompt, setLastFailedPrompt] = useState('');
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState(null); // null=loading, true/false
+  const [aiModel, setAiModel] = useState(null);
 
   const scrollAreaRef = useRef(null);
 
@@ -66,6 +44,75 @@ export default function AIAssistant() {
     () => sessions.find((s) => s.id === activeSessionId) || sessions[0],
     [sessions, activeSessionId]
   );
+
+  // Check AI configuration status and load persistent conversations on mount
+  useEffect(() => {
+    api.get('/ai/status')
+      .then((res) => {
+        setAiConfigured(res.data?.configured ?? false);
+        setAiModel(res.data?.model || null);
+      })
+      .catch(() => setAiConfigured(false));
+
+    // Load persistent conversations from database
+    api.get('/ai/conversations')
+      .then((res) => {
+        const convos = res.data?.conversations || [];
+        if (convos.length > 0) {
+          const formatted = convos.map((c) => ({
+            id: c._id,
+            title: c.title || 'Campus Inquiry',
+            time: new Date(c.lastMessageAt || c.createdAt).toLocaleDateString([], {
+              month: 'short',
+              day: 'numeric',
+            }),
+            messages: [],
+          }));
+          setSessions(formatted);
+          setActiveSessionId(formatted[0].id);
+
+          // Fetch messages for the most recent conversation
+          api.get(`/ai/conversations/${formatted[0].id}`).then((msgRes) => {
+            const raw = msgRes.data?.messages || [];
+            const msgs = raw.map((m) => ({
+              id: m._id,
+              role: m.role === 'assistant' ? 'ai' : 'user',
+              text: m.content,
+              time: new Date(m.createdAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            }));
+            setSessions((prev) =>
+              prev.map((s) => (s.id === formatted[0].id ? { ...s, messages: msgs } : s))
+            );
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const loadMessagesForSession = async (convoId) => {
+    if (!convoId || convoId.startsWith('chat-')) return;
+    try {
+      const res = await api.get(`/ai/conversations/${convoId}`);
+      const raw = res.data?.messages || [];
+      const msgs = raw.map((m) => ({
+        id: m._id,
+        role: m.role === 'assistant' ? 'ai' : 'user',
+        text: m.content,
+        time: new Date(m.createdAt).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      }));
+      setSessions((prev) =>
+        prev.map((s) => (s.id === convoId ? { ...s, messages: msgs } : s))
+      );
+    } catch {
+      // Non-blocking
+    }
+  };
 
   const quickStats = useMemo(() => {
     const totalAssets = assets.length;
@@ -89,8 +136,29 @@ export default function AIAssistant() {
   const formatTimeNow = () =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  const handleStartNewChat = () => {
-    const newId = `chat-${sessions.length + 1}`;
+  const handleStartNewChat = async () => {
+    try {
+      const res = await api.post('/ai/conversations', {
+        title: `Campus Inquiry #${sessions.length + 1}`,
+      });
+      const convo = res.data?.conversation;
+      if (convo) {
+        const newSession = {
+          id: convo._id,
+          title: convo.title,
+          time: 'Just now',
+          messages: [],
+        };
+        setSessions((prev) => [newSession, ...prev]);
+        setActiveSessionId(convo._id);
+        setChatError('');
+        setLastFailedPrompt('');
+        return;
+      }
+    } catch {
+      // Fall back to local session if offline or error
+    }
+    const newId = `chat-${Date.now()}`;
     const newSession = {
       id: newId,
       title: `Campus Inquiry #${sessions.length + 1}`,
@@ -103,28 +171,78 @@ export default function AIAssistant() {
     setLastFailedPrompt('');
   };
 
-  const handleClearChat = () => {
-    setSessions((prev) =>
-      prev.map((s) => (s.id === activeSession.id ? { ...s, messages: [] } : s))
-    );
+  const handleClearChat = async () => {
+    const targetId = activeSession.id;
+    if (targetId && !targetId.startsWith('chat-')) {
+      try {
+        await api.delete(`/ai/conversations/${targetId}`);
+      } catch {
+        // Non-blocking
+      }
+    }
+    const remaining = sessions.filter((s) => s.id !== targetId);
+    setClearConfirmOpen(false);
+    toast.success('Conversation removed.');
+
+    if (remaining.length > 0) {
+      setSessions(remaining);
+      setActiveSessionId(remaining[0].id);
+      loadMessagesForSession(remaining[0].id);
+    } else {
+      setSessions([]);
+      handleStartNewChat();
+    }
     setChatError('');
     setLastFailedPrompt('');
-    setClearConfirmOpen(false);
-    toast.success('Conversation cleared.');
   };
 
-  const handleSendPrompt = (rawText) => {
+  const handleSendPrompt = async (rawText) => {
     if (isLoading) return;
     const clean = String(rawText || '').trim();
     if (!clean) {
       setChatError('Please enter a question before sending.');
       return;
     }
+    if (clean.length > 2000) {
+      setChatError('Message is too long. Please keep it under 2000 characters.');
+      return;
+    }
 
     setChatError('');
     setLastFailedPrompt('');
     const nowTime = formatTimeNow();
-    const targetSessionId = activeSession.id;
+    let targetSessionId = activeSession.id;
+
+    // Build history array from existing messages in this session
+    const history = activeSession.messages
+      .slice(-20)
+      .map((m) => ({
+        role: m.role === 'user' ? 'user' : 'assistant',
+        content: m.text,
+      }));
+
+    // If active session is a local temporary id, create real conversation in DB
+    if (!targetSessionId || targetSessionId.startsWith('chat-')) {
+      try {
+        const createRes = await api.post('/ai/conversations', {
+          title: clean.length > 32 ? `${clean.slice(0, 32)}...` : clean,
+        });
+        if (createRes.data?.conversation?._id) {
+          const newConvoId = createRes.data.conversation._id;
+          targetSessionId = newConvoId;
+          setActiveSessionId(newConvoId);
+          setSessions((prev) =>
+            prev.map((s) =>
+              s.id === activeSession.id
+                ? { ...s, id: newConvoId, title: createRes.data.conversation.title }
+                : s
+            )
+          );
+        }
+      } catch {
+        // Continue with local ID if conversation creation fails
+      }
+    }
 
     setSessions((prev) =>
       prev.map((s) => {
@@ -147,41 +265,64 @@ export default function AIAssistant() {
     setInputValue('');
     setIsLoading(true);
 
-    setTimeout(() => {
-      try {
-        const reply = generateCampusAssistantReply(clean, {
-          assets,
-          assignments,
-          maintenanceRequests,
-          notices,
-          displayScreens,
-          notifications,
+    try {
+      let reply = '';
+      if (targetSessionId && !targetSessionId.startsWith('chat-')) {
+        // Persistent message endpoint
+        const res = await api.post(`/ai/conversations/${targetSessionId}/messages`, {
+          message: clean,
         });
-        setSessions((prev) =>
-          prev.map((s) =>
-            s.id === targetSessionId
-              ? {
-                  ...s,
-                  messages: [
-                    ...s.messages,
-                    {
-                      id: `msg-${Date.now()}-a`,
-                      role: 'ai',
-                      text: reply,
-                      time: formatTimeNow(),
-                    },
-                  ],
-                }
-              : s
-          )
-        );
-      } catch (err) {
-        setChatError(err.message || 'Unable to generate response. Please retry.');
-        setLastFailedPrompt(clean);
-      } finally {
-        setIsLoading(false);
+        reply = res.data?.aiMessage?.content || 'No response received.';
+      } else {
+        // Stateless fallback
+        const res = await api.post('/ai/chat', { message: clean, history });
+        reply = res.data?.reply || 'No response received.';
       }
-    }, 350);
+
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === targetSessionId
+            ? {
+                ...s,
+                messages: [
+                  ...s.messages,
+                  {
+                    id: `msg-${Date.now()}-a`,
+                    role: 'ai',
+                    text: reply,
+                    time: formatTimeNow(),
+                  },
+                ],
+              }
+            : s
+        )
+      );
+    } catch (err) {
+      const status = err?.response?.status;
+      let errorMsg = 'Unable to get a response. Please retry.';
+
+      if (status === 503) {
+        errorMsg =
+          'Gemini AI is not configured on the server. Contact your administrator to set GEMINI_API_KEY.';
+      } else if (status === 429) {
+        errorMsg = 'Rate limit reached. Please wait a moment before sending another message.';
+      } else if (status === 504) {
+        errorMsg = 'Gemini AI request timed out. Please try again.';
+      } else if (status === 502) {
+        errorMsg = 'Unable to reach Gemini AI service right now. Please try again.';
+      } else if (status === 400) {
+        errorMsg = err?.response?.data?.message || 'Invalid message. Please check your input.';
+      } else if (status === 401) {
+        errorMsg = 'Session expired. Please log in again.';
+      } else if (err?.message) {
+        errorMsg = err.message;
+      }
+
+      setChatError(errorMsg);
+      setLastFailedPrompt(clean);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleCopyReply = async (text) => {
@@ -312,6 +453,7 @@ export default function AIAssistant() {
                     type="button"
                     onClick={() => {
                       setActiveSessionId(s.id);
+                      loadMessagesForSession(s.id);
                       setChatError('');
                     }}
                     className={`w-full text-left p-2.5 rounded-md border transition-colors ${
@@ -346,13 +488,28 @@ export default function AIAssistant() {
                   {activeSession.title}
                 </p>
                 <p className="font-label text-label-sm text-light-on-surface-variant">
-                  Connected to Live AppContext Campus State
+                  {aiConfigured === null
+                    ? 'Connecting to Gemini AI…'
+                    : aiConfigured
+                    ? 'Powered by Gemini AI · Live Campus Data'
+                    : 'Gemini AI not configured — contact administrator'}
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-info-container text-on-info-container">
-              <span className="w-2 h-2 rounded-full bg-info" aria-hidden="true" />
-              <span className="font-label text-label-sm">Assistant Ready</span>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${
+                aiConfigured
+                  ? 'bg-info-container text-on-info-container'
+                  : 'bg-light-error-container text-light-on-error-container'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${aiConfigured ? 'bg-info' : 'bg-light-error'}`}
+                aria-hidden="true"
+              />
+              <span className="font-label text-label-sm">
+                {aiConfigured === null ? 'Checking…' : aiConfigured ? 'AI Ready' : 'AI Not Configured'}
+              </span>
             </span>
           </div>
 

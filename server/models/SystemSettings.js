@@ -13,7 +13,7 @@ const systemSettingsSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Institution name is required'],
       trim: true,
-      default: 'Smart Campus Institute of Technology',
+      default: 'Shri Ram Institute of Technology, Jabalpur',
     },
     timezone: {
       type: String,
@@ -23,13 +23,13 @@ const systemSettingsSchema = new mongoose.Schema(
     address: {
       type: String,
       trim: true,
-      default: '',
+      default: 'Near ITI, Madhotal, Jabalpur, Madhya Pradesh 482002',
     },
     contactEmail: {
       type: String,
       trim: true,
       lowercase: true,
-      default: 'admin@smartcampus.edu',
+      default: 'admin@sritjabalpur.ac.in',
     },
     contactPhone: {
       type: String,

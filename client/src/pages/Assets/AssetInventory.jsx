@@ -8,7 +8,6 @@ import {
   ASSET_CONDITIONS,
   ASSET_DEPARTMENTS,
   ASSET_STATUSES,
-  INITIAL_ASSETS,
   getCategoryIcon,
 } from '../../utils/assetHelpers';
 import StatCard from '../../components/common/StatCard';
@@ -102,20 +101,10 @@ export default function AssetInventory() {
   }, [filteredAssets, safePage]);
 
   const kpis = useMemo(() => {
-    const total = 2450 + (assets.length - INITIAL_ASSETS.length);
-    const availDelta =
-      assets.filter((a) => a.status === 'Available').length -
-      INITIAL_ASSETS.filter((a) => a.status === 'Available').length;
-    const assignedDelta =
-      assets.filter((a) => a.status === 'Assigned').length -
-      INITIAL_ASSETS.filter((a) => a.status === 'Assigned').length;
-    const maintDelta =
-      assets.filter((a) => a.status === 'Under Maintenance').length -
-      INITIAL_ASSETS.filter((a) => a.status === 'Under Maintenance').length;
-
-    const available = 1820 + availDelta;
-    const assigned = 520 + assignedDelta;
-    const maintenance = 110 + maintDelta;
+    const total = assets.length;
+    const available = assets.filter((a) => a.status === 'Available').length;
+    const assigned = assets.filter((a) => a.status === 'Assigned').length;
+    const maintenance = assets.filter((a) => a.status === 'Under Maintenance' || a.status === 'Maintenance').length;
 
     return {
       total,

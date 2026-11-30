@@ -21,9 +21,11 @@ export const NOTICE_STATUSES = ['Draft', 'Scheduled', 'Published', 'Expired'];
 
 export const NOTICE_DEPARTMENTS = ['All Campus', 'CSE', 'ECE', 'IT', 'ME', 'Admin'];
 
-export const TODAY_NOTICE_DATE = '2026-11-25';
+export function getTodayNoticeDate() {
+  return new Date().toISOString().slice(0, 10);
+}
 
-export function getEffectiveNoticeStatus(notice, today = TODAY_NOTICE_DATE) {
+export function getEffectiveNoticeStatus(notice, today = getTodayNoticeDate()) {
   if (!notice) return 'Draft';
   if (notice.status === 'Expired') return 'Expired';
   if (notice.expiryDate && notice.expiryDate < today && notice.status !== 'Draft') {
@@ -32,7 +34,7 @@ export function getEffectiveNoticeStatus(notice, today = TODAY_NOTICE_DATE) {
   return notice.status;
 }
 
-export function isNoticeDisplayable(notice, today = TODAY_NOTICE_DATE) {
+export function isNoticeDisplayable(notice, today = getTodayNoticeDate()) {
   return getEffectiveNoticeStatus(notice, today) === 'Published';
 }
 

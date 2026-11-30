@@ -65,12 +65,12 @@ export default function Sidebar({ isOpen, onClose }) {
               </div>
               <div className="min-w-0">
                 <p className="font-title text-title-md text-on-sidebar leading-tight truncate">
-                  Smart Campus
+                  SRIT Jabalpur
                 </p>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                   <p className="font-label text-[11px] text-sidebar-muted truncate">
-                    Command &amp; Assets
+                    Smart Campus ERP
                   </p>
                 </div>
               </div>
@@ -166,7 +166,7 @@ export default function Sidebar({ isOpen, onClose }) {
         onClose={() => setLogoutModalOpen(false)}
         onConfirm={handleConfirmLogout}
         title="Sign Out"
-        message="Are you sure you want to end your current Smart Campus management session?"
+        message="Are you sure you want to end your current SRIT Smart Campus session?"
         confirmLabel="Logout"
         variant="danger"
       />

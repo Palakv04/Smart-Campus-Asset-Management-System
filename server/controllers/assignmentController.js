@@ -14,6 +14,7 @@ import {
 import { validateAssignmentPayload } from '../validators/domainValidators.js';
 import { recordAssetHistory, dispatchNotification } from '../services/auditService.js';
 import { runInTransaction } from '../utils/transaction.js';
+import { emitToDepartment, emitToUser, emitToAll } from '../utils/socketEmitter.js';
 
 export async function listAssignments(req, res, next) {
   try {
@@ -223,6 +224,14 @@ export async function createAssignment(req, res, next) {
       .populate('department', 'code name')
       .lean();
 
+    try {
+      if (departmentId) emitToDepartment(departmentId, 'assignment:created', populated);
+      if (targetUser) emitToUser(targetUser._id, 'assignment:created', populated);
+      emitToAll('asset:updated', { assetId: asset._id });
+    } catch {
+      // Non-blocking
+    }
+
     return sendSuccess(res, {
       statusCode: 201,
       message: 'Asset assigned successfully',
@@ -303,6 +312,14 @@ export async function returnAsset(req, res, next) {
       .populate('issuedBy', 'name email role')
       .populate('department', 'code name')
       .lean();
+
+    try {
+      if (assignment.department) emitToDepartment(assignment.department, 'assignment:updated', populated);
+      if (assignment.assignedToUser) emitToUser(assignment.assignedToUser, 'assignment:updated', populated);
+      emitToAll('asset:updated', { assetId: assignment.asset });
+    } catch {
+      // Non-blocking
+    }
 
     return sendSuccess(res, {
       message: 'Asset returned successfully',

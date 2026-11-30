@@ -3,8 +3,6 @@ import { Link } from 'react-router-dom';
 import { useAppState } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
 import { ASSET_DEPARTMENTS } from '../../utils/assetHelpers';
-import { INITIAL_ASSIGNMENTS } from '../../utils/assignmentHelpers';
-import { INITIAL_USERS } from '../../utils/userHelpers';
 import StatCard from '../../components/common/StatCard';
 import SearchBar from '../../components/common/SearchBar';
 import FilterDropdown from '../../components/common/FilterDropdown';
@@ -35,6 +33,7 @@ export default function AssetAssignments() {
     setAssets: setAssetsState,
     assignments,
     setAssignments,
+    users,
     createAssignment,
     returnAsset,
     updateAssignment,
@@ -54,7 +53,7 @@ export default function AssetAssignments() {
   const [transferUser, setTransferUser] = useState('');
   const [transferDept, setTransferDept] = useState('CSE');
   const [returnTarget, setReturnTarget] = useState(null);
-  const [returnDate, setReturnDate] = useState('2026-11-25');
+  const [returnDate, setReturnDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [returnCondition, setReturnCondition] = useState('Good');
 
   const activeAssetIds = useMemo(
@@ -88,20 +87,10 @@ export default function AssetAssignments() {
   }, [filteredAssignments, safePage]);
 
   const kpis = useMemo(() => {
-    const total = 520 + (assignments.length - INITIAL_ASSIGNMENTS.length);
-    const activeDelta =
-      assignments.filter((a) => a.status === 'Active').length -
-      INITIAL_ASSIGNMENTS.filter((a) => a.status === 'Active').length;
-    const pendingDelta =
-      assignments.filter((a) => a.status === 'Pending').length -
-      INITIAL_ASSIGNMENTS.filter((a) => a.status === 'Pending').length;
-    const overdueDelta =
-      assignments.filter((a) => a.status === 'Overdue').length -
-      INITIAL_ASSIGNMENTS.filter((a) => a.status === 'Overdue').length;
-
-    const currentlyAssigned = 380 + activeDelta;
-    const pendingReturns = 85 + pendingDelta;
-    const overdueReturns = 55 + overdueDelta;
+    const total = assignments.length;
+    const currentlyAssigned = assignments.filter((a) => a.status === 'Active').length;
+    const pendingReturns = assignments.filter((a) => a.status === 'Pending').length;
+    const overdueReturns = assignments.filter((a) => a.status === 'Overdue').length;
 
     return {
       total,
@@ -821,9 +810,9 @@ export default function AssetAssignments() {
                 className="w-full px-3 py-2 rounded bg-light-surface-container-low border border-light-outline-variant text-body-sm font-body text-light-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
               >
                 <option value="">Select new assignee</option>
-                {INITIAL_USERS.filter((u) => u.status === 'Active').map((u) => (
-                  <option key={u.id} value={u.name}>
-                    {u.name} ({u.department})
+                {users.filter((u) => u.status === 'Active').map((u) => (
+                  <option key={u._id || u.id} value={u.name}>
+                    {u.name} ({u.dept || u.department?.code || 'Campus'})
                   </option>
                 ))}
               </select>

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
+import mongoose from 'mongoose';
 import { Server as SocketIOServer } from 'socket.io';
 import { connectDB } from './config/db.js';
 import healthRoutes from './routes/healthRoutes.js';
@@ -18,12 +19,17 @@ import noticeRoutes from './routes/noticeRoutes.js';
 import screenRoutes from './routes/screenRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
+import { socketAuthMiddleware } from './middleware/socketAuthMiddleware.js';
+import { setSocketIO } from './utils/socketEmitter.js';
+import { ROLES } from './config/rbac.js';
 import { errorHandler, notFoundHandler } from './middleware/errorMiddleware.js';
-
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+dotenv.config({ path: path.join(__dirname, '.env') });
+dotenv.config();
 
 export function createApp() {
   const app = express();
@@ -54,6 +60,7 @@ export function createApp() {
   app.use('/api/display-screens', screenRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/settings', settingsRoutes);
+  app.use('/api/ai', aiRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
@@ -73,10 +80,26 @@ export async function startServer() {
   });
 
   app.set('io', io);
+  setSocketIO(io);
+
+  // Authenticate every Socket.IO connection using the same JWT logic as HTTP middleware
+  io.use(socketAuthMiddleware);
 
   io.on('connection', (socket) => {
-    socket.on('join-department', (departmentId) => {
-      if (departmentId) socket.join(`department:${departmentId}`);
+    const user = socket.user;
+
+    // Auto-join personal notification room
+    socket.join(`user:${user._id}`);
+
+    // Role-based room assignment
+    if (user.role === ROLES.SUPER_ADMIN) {
+      socket.join('institution-wide');
+    } else if (user.department) {
+      socket.join(`department:${user.department}`);
+    }
+
+    socket.on('disconnect', () => {
+      // Cleanup is automatic; rooms are cleared by Socket.IO on disconnect
     });
   });
 
@@ -91,6 +114,24 @@ export async function startServer() {
   return new Promise((resolve) => {
     server.listen(port, () => {
       console.log(`Server listening on http://localhost:${port}`);
+
+      const shutdown = async (signal) => {
+        console.log(`\nReceived ${signal}. Shutting down gracefully...`);
+        try {
+          io.close();
+          server.close(async () => {
+            await mongoose.disconnect();
+            console.log('Database disconnected. Process terminated.');
+            process.exit(0);
+          });
+        } catch {
+          process.exit(0);
+        }
+      };
+
+      process.on('SIGTERM', () => shutdown('SIGTERM'));
+      process.on('SIGINT', () => shutdown('SIGINT'));
+
       resolve({ app, server, io });
     });
   });

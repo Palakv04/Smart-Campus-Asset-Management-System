@@ -57,7 +57,7 @@ export default function SystemSettings() {
   const [profileForm, setProfileForm] = useState({
     name: currentUser.name,
     email: currentUser.email,
-    phone: currentUser.phone || '+91 98450 11223',
+    phone: currentUser.phone || '',
   });
 
   const [assetConfigForm, setAssetConfigForm] = useState({

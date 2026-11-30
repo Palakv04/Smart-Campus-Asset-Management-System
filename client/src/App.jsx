@@ -1,32 +1,43 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { ToastProvider } from './context/ToastContext';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import DashboardLayout from './components/layout/DashboardLayout';
-import Login from './pages/Auth/Login';
-import Register from './pages/Auth/Register';
-import Unauthorized from './pages/Auth/Unauthorized';
-import SuperAdminDashboard from './pages/Dashboard/SuperAdminDashboard';
-import UserManagement from './pages/Users/UserManagement';
-import DepartmentsManagement from './pages/Departments/DepartmentsManagement';
-import AssetInventory from './pages/Assets/AssetInventory';
-import QRTracking from './pages/QRTracking/QRTracking';
-import AssetAssignments from './pages/Assignments/AssetAssignments';
-import MaintenanceManagement from './pages/Maintenance/MaintenanceManagement';
-import AssetHistory from './pages/History/AssetHistory';
-import NoticeManagement from './pages/Notices/NoticeManagement';
-import DisplayScreens from './pages/DisplayScreens/DisplayScreens';
-import Notifications from './pages/Notifications/Notifications';
-import AnalyticsReports from './pages/Analytics/AnalyticsReports';
-import AIAssistant from './pages/AIAssistant/AIAssistant';
-import SystemSettings from './pages/Settings/SystemSettings';
+
+const Login = lazy(() => import('./pages/Auth/Login'));
+const Register = lazy(() => import('./pages/Auth/Register'));
+const Unauthorized = lazy(() => import('./pages/Auth/Unauthorized'));
+const SuperAdminDashboard = lazy(() => import('./pages/Dashboard/SuperAdminDashboard'));
+const UserManagement = lazy(() => import('./pages/Users/UserManagement'));
+const DepartmentsManagement = lazy(() => import('./pages/Departments/DepartmentsManagement'));
+const AssetInventory = lazy(() => import('./pages/Assets/AssetInventory'));
+const QRTracking = lazy(() => import('./pages/QRTracking/QRTracking'));
+const AssetAssignments = lazy(() => import('./pages/Assignments/AssetAssignments'));
+const MaintenanceManagement = lazy(() => import('./pages/Maintenance/MaintenanceManagement'));
+const AssetHistory = lazy(() => import('./pages/History/AssetHistory'));
+const NoticeManagement = lazy(() => import('./pages/Notices/NoticeManagement'));
+const DisplayScreens = lazy(() => import('./pages/DisplayScreens/DisplayScreens'));
+const Notifications = lazy(() => import('./pages/Notifications/Notifications'));
+const AnalyticsReports = lazy(() => import('./pages/Analytics/AnalyticsReports'));
+const AIAssistant = lazy(() => import('./pages/AIAssistant/AIAssistant'));
+const SystemSettings = lazy(() => import('./pages/Settings/SystemSettings'));
+
+function RouteLoader() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center">
+      <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+}
 
 function App() {
   return (
     <ToastProvider>
       <AppProvider>
         <BrowserRouter>
-          <Routes>
+          <Suspense fallback={<RouteLoader />}>
+            <Routes>
             {/* Public Authentication Routes */}
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
@@ -63,7 +74,8 @@ function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Route>
-          </Routes>
+            </Routes>
+          </Suspense>
         </BrowserRouter>
       </AppProvider>
     </ToastProvider>

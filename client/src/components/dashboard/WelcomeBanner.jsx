@@ -18,11 +18,21 @@ const ALL_QUICK_ACTIONS = [
  */
 export default function WelcomeBanner() {
   const navigate = useNavigate();
-  const { currentUser } = useAppState();
+  const { currentUser, assets, departments } = useAppState();
   const [bannerError, setBannerError] = useState(false);
 
   const userRole = currentUser?.role || 'Student';
   const displayName = currentUser?.name || 'Campus User';
+
+  const campusHealthPct = useMemo(() => {
+    if (!assets || assets.length === 0) return null;
+    const healthy = assets.filter(
+      (a) => a.status !== 'Damaged' && a.condition !== 'Needs Repair'
+    ).length;
+    return ((healthy / assets.length) * 100).toFixed(1);
+  }, [assets]);
+
+  const deptCount = departments?.length || 0;
 
   const quickActions = useMemo(
     () => ALL_QUICK_ACTIONS.filter((a) => a.roles.includes(userRole)),
@@ -101,7 +111,7 @@ export default function WelcomeBanner() {
           {!bannerError ? (
             <img
               src={campusBanner}
-              alt="Smart Campus main engineering building and courtyard"
+              alt="Shri Ram Institute of Technology, Jabalpur main campus building"
               onError={() => setBannerError(true)}
               className="w-full h-52 sm:h-60 lg:h-full lg:absolute lg:inset-0 object-cover"
             />
@@ -110,7 +120,7 @@ export default function WelcomeBanner() {
               <span className="material-symbols-outlined text-[48px]" aria-hidden="true">
                 domain
               </span>
-              <span className="font-title text-title-md mt-2">Smart Campus Engineering Block</span>
+              <span className="font-title text-title-md mt-2">SRIT Jabalpur Campus</span>
             </div>
           )}
 
@@ -122,13 +132,17 @@ export default function WelcomeBanner() {
           <div className="absolute inset-x-4 bottom-4 flex flex-wrap items-center justify-between gap-2">
             <div className="px-3 py-1.5 rounded-lg bg-slate-950/70 backdrop-blur-md border border-white/15 text-white flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400" />
-              <span className="font-label text-label-sm">Campus Health: 97.2%</span>
+              <span className="font-label text-label-sm">
+                {campusHealthPct !== null ? `Asset Health: ${campusHealthPct}%` : 'Asset Health: No assets'}
+              </span>
             </div>
             <div className="px-3 py-1.5 rounded-lg bg-slate-950/70 backdrop-blur-md border border-white/15 text-white flex items-center gap-1.5">
               <span className="material-symbols-outlined text-[15px] text-sky-300" aria-hidden="true">
                 apartment
               </span>
-              <span className="font-label text-label-sm">6 Academic Blocks</span>
+              <span className="font-label text-label-sm">
+                {deptCount} {deptCount === 1 ? 'Department' : 'Departments'}
+              </span>
             </div>
           </div>
         </div>

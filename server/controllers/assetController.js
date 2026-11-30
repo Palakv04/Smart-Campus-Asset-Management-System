@@ -15,6 +15,7 @@ import {
 } from '../utils/queryHelpers.js';
 import { validateAssetPayload } from '../validators/domainValidators.js';
 import { recordAssetHistory } from '../services/auditService.js';
+import { emitToDepartment, emitToAll } from '../utils/socketEmitter.js';
 
 export async function listAssets(req, res, next) {
   try {
@@ -177,6 +178,13 @@ export async function createAsset(req, res, next) {
       .populate('createdBy', 'name email role')
       .lean();
 
+    try {
+      if (departmentId) emitToDepartment(departmentId, 'asset:created', populated);
+      emitToAll('asset:created', populated);
+    } catch {
+      // Non-blocking
+    }
+
     return sendSuccess(res, {
       statusCode: 201,
       message: 'Asset created successfully',
@@ -279,6 +287,13 @@ export async function updateAsset(req, res, next) {
       .populate('createdBy', 'name email role')
       .lean();
 
+    try {
+      if (asset.department) emitToDepartment(asset.department, 'asset:updated', populated);
+      emitToAll('asset:updated', populated);
+    } catch {
+      // Non-blocking
+    }
+
     return sendSuccess(res, {
       message: 'Asset updated successfully',
       data: populated,
@@ -332,6 +347,13 @@ export async function deleteAsset(req, res, next) {
     });
 
     await Asset.findByIdAndDelete(asset._id);
+
+    try {
+      if (asset.department) emitToDepartment(asset.department, 'asset:deleted', { id: asset._id });
+      emitToAll('asset:deleted', { id: asset._id });
+    } catch {
+      // Non-blocking
+    }
 
     return sendSuccess(res, {
       message: 'Asset deleted successfully',

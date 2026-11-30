@@ -109,7 +109,7 @@ export const NAV_ITEMS = [
 export const PAGE_META = {
   '/': {
     title: 'Dashboard Overview',
-    subtitle: 'Smart Campus & Asset Management System — A Smarter Campus, A Better Tomorrow.',
+    subtitle: 'Shri Ram Institute of Technology, Jabalpur — Smart Campus & Asset Management System.',
     searchPlaceholder: 'Search assets, requests, notices...',
     searchAriaLabel: 'Search assets, users, or notices',
   },

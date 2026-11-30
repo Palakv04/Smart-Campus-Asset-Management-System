@@ -33,38 +33,7 @@ const CONDITION_COLORS = {
   'Needs Repair': '#EF4444',
 };
 
-const INITIAL_REPORTS = [
-  {
-    name: 'Q4 Department-wise Asset Audit',
-    type: 'Department-wise Asset Report',
-    date: '2026-11-24',
-    by: 'Super Admin',
-  },
-  {
-    name: 'Monthly Maintenance Cost Summary — Nov',
-    type: 'Maintenance Cost Report',
-    date: '2026-11-22',
-    by: 'Super Admin',
-  },
-  {
-    name: 'Campus Laptop Utilization Review',
-    type: 'Asset Utilization Report',
-    date: '2026-11-18',
-    by: 'Dr. Ananya Kulkarni',
-  },
-  {
-    name: 'Overdue Assignments & Custody Log',
-    type: 'Asset Assignment Report',
-    date: '2026-11-15',
-    by: 'Prof. Vikram Nair',
-  },
-  {
-    name: 'Annual Lab Equipment Condition Grade',
-    type: 'Asset Condition Report',
-    date: '2026-11-10',
-    by: 'Dr. Meera Iyer',
-  },
-];
+const INITIAL_REPORTS = [];
 
 const REPORT_TEMPLATES = [
   {

@@ -1,69 +1,99 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import api from '../../services/api';
+import { useAppState } from '../../context/AppContext';
 import StatusBadge from '../common/StatusBadge';
 
-const INITIAL_MESSAGES = [
-  {
-    id: 1,
-    sender: 'Admin',
-    text: 'How many laptops are available in CSE?',
-  },
-  {
-    id: 2,
-    sender: 'AI',
-    text: 'There are 25 available laptops in the CSE department.',
-  },
-];
-
-function buildAssistantReply(query) {
-  const lower = query.toLowerCase();
-  if (lower.includes('repair') || lower.includes('maint')) {
-    return 'There are 35 assets under maintenance, including 2 high-priority tickets (MNT-409 in CSE and MNT-406 in IT Cell).';
-  }
-  if (lower.includes('notice') || lower.includes('event')) {
-    return '3 notices are currently active: End-Semester Lab Asset Audit (Urgent), Annual Tech Symposium 2026, and Campus Wi-Fi Firmware Upgrade.';
-  }
-  if (lower.includes('damage')) {
-    return 'There are 15 damaged assets recorded (1.2% of total inventory). You can inspect or retire them in Asset Inventory.';
-  }
-  if (lower.includes('user')) {
-    return '850 campus users are registered across Super Admin, Department Admin, Faculty, and Student roles (+18 this term).';
-  }
-  return 'Currently 780 of 1,250 campus assets are available, 420 are assigned, and 35 active maintenance tickets exist across departments.';
-}
-
 /**
- * Compact AI Campus Assistant widget embedded in the Super Admin Dashboard.
+ * Compact AI Campus Assistant widget embedded in the Dashboard,
+ * wired to the real Gemini-backed /api/ai/chat endpoint.
  */
 export default function AiAssistantWidget() {
-  const [messages, setMessages] = useState(INITIAL_MESSAGES);
+  const { currentUser } = useAppState();
+  const [messages, setMessages] = useState([]);
+  const [conversationId, setConversationId] = useState(null);
   const [prompt, setPrompt] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState(null);
   const threadRef = useRef(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    api
+      .get('/ai/status')
+      .then((res) => setAiConfigured(res.data?.configured ?? false))
+      .catch(() => setAiConfigured(false));
+  }, []);
 
   useEffect(() => {
     if (threadRef.current) {
       threadRef.current.scrollTop = threadRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, isLoading]);
 
-  const sendMessage = (text) => {
+  const sendMessage = async (text) => {
     const clean = text.trim();
-    if (!clean) return;
-    const adminMsg = { id: Date.now(), sender: 'Admin', text: clean };
-    const aiMsg = {
-      id: Date.now() + 1,
-      sender: 'AI',
-      text: buildAssistantReply(clean),
+    if (!clean || isLoading) return;
+
+    const userMsg = {
+      id: `u-${Date.now()}`,
+      sender: currentUser?.name || 'You',
+      isUser: true,
+      text: clean,
     };
-    setMessages((prev) => [...prev, adminMsg, aiMsg]);
+    setMessages((prev) => [...prev, userMsg]);
+    setIsLoading(true);
+
+    try {
+      const res = await api.post('/ai/chat', {
+        message: clean,
+        conversationId: conversationId || undefined,
+      });
+
+      const replyText = res.data?.reply;
+      if (res.data?.conversationId) {
+        setConversationId(res.data.conversationId);
+      }
+
+      if (!replyText) {
+        throw new Error('AI service returned an empty response.');
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-${Date.now()}`,
+          sender: 'AI Assistant',
+          isUser: false,
+          text: replyText,
+        },
+      ]);
+    } catch (err) {
+      const errMsg =
+        err.response?.data?.message ||
+        err.message ||
+        'Unable to reach the AI assistant right now. Please try again.';
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          sender: 'AI Assistant',
+          isUser: false,
+          isError: true,
+          text: errMsg,
+        },
+      ]);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!prompt.trim()) return;
-    sendMessage(prompt);
+    if (!prompt.trim() || isLoading) return;
+    const text = prompt;
     setPrompt('');
+    sendMessage(text);
   };
 
   return (
@@ -85,35 +115,64 @@ export default function AiAssistantWidget() {
               AI Campus Assistant
             </h3>
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              Instant inventory &amp; notice queries
+              Live Gemini-powered campus queries
             </p>
           </div>
         </button>
-        <StatusBadge label="Online" tone="success" />
+        <StatusBadge
+          label={aiConfigured === false ? 'Offline' : aiConfigured === true ? 'Gemini Live' : 'Checking'}
+          tone={aiConfigured === false ? 'warning' : 'success'}
+        />
       </header>
 
       {/* Conversation Thread */}
       <div
         ref={threadRef}
-        className="flex-1 flex flex-col gap-3 overflow-y-auto max-h-64 p-3 rounded-lg bg-light-surface-container-low/70 border border-light-outline-variant/60"
+        className="flex-1 flex flex-col gap-3 overflow-y-auto max-h-64 min-h-[160px] p-3 rounded-lg bg-light-surface-container-low/70 border border-light-outline-variant/60"
       >
-        {messages.map((msg) =>
-          msg.sender === 'Admin' ? (
-            <div key={msg.id} className="flex flex-col items-end gap-1">
-              <span className="font-label text-label-sm text-light-outline">Admin</span>
-              <div className="px-3.5 py-2.5 rounded-xl rounded-tr-sm bg-gradient-to-r from-blue-600 to-indigo-600 text-light-on-primary max-w-[90%] shadow-sm">
-                <p className="font-body text-body-sm text-balance">{msg.text}</p>
+        {messages.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center py-6 px-3 gap-1.5">
+            <span className="material-symbols-outlined text-[28px] text-light-primary/70" aria-hidden="true">
+              auto_awesome
+            </span>
+            <p className="font-title text-title-sm text-light-on-surface">
+              Ask about live SRIT campus data
+            </p>
+            <p className="font-body text-body-sm text-light-on-surface-variant">
+              Answers are generated from authorized MongoDB records in your scope.
+            </p>
+          </div>
+        ) : (
+          messages.map((msg) =>
+            msg.isUser ? (
+              <div key={msg.id} className="flex flex-col items-end gap-1">
+                <span className="font-label text-label-sm text-light-outline">{msg.sender}</span>
+                <div className="px-3.5 py-2.5 rounded-xl rounded-tr-sm bg-gradient-to-r from-blue-600 to-indigo-600 text-light-on-primary max-w-[90%] shadow-sm">
+                  <p className="font-body text-body-sm text-balance">{msg.text}</p>
+                </div>
               </div>
-            </div>
-          ) : (
-            <div key={msg.id} className="flex flex-col items-start gap-1">
-              <span className="font-label text-label-sm text-light-primary">AI Assistant</span>
-              <div className="px-3.5 py-2.5 rounded-xl rounded-tl-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface max-w-[95%] shadow-xs">
-                <p className="font-body text-body-sm">{msg.text}</p>
+            ) : (
+              <div key={msg.id} className="flex flex-col items-start gap-1">
+                <span className="font-label text-label-sm text-light-primary">AI Assistant</span>
+                <div
+                  className={`px-3.5 py-2.5 rounded-xl rounded-tl-sm border max-w-[95%] shadow-xs ${
+                    msg.isError
+                      ? 'bg-light-error-container/30 border-light-error/40 text-light-error'
+                      : 'bg-light-surface-container-lowest border-light-outline-variant text-light-on-surface'
+                  }`}
+                >
+                  <p className="font-body text-body-sm whitespace-pre-line">{msg.text}</p>
+                </div>
               </div>
-            </div>
+            )
           )
         )}
+        {isLoading ? (
+          <div className="flex items-center gap-2 text-light-on-surface-variant text-body-sm px-2">
+            <span className="w-2 h-2 rounded-full bg-light-primary animate-bounce" />
+            <span>Querying live campus context...</span>
+          </div>
+        ) : null}
       </div>
 
       {/* Quick Suggestions & Compact Prompt Input */}
@@ -123,8 +182,9 @@ export default function AiAssistantWidget() {
             <button
               key={chip}
               type="button"
+              disabled={isLoading}
               onClick={() => sendMessage(chip)}
-              className="px-2.5 py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:border-light-primary hover:bg-light-primary-container/40 hover:text-light-primary transition-colors duration-state-change ease-state-change"
+              className="px-2.5 py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:border-light-primary hover:bg-light-primary-container/40 hover:text-light-primary disabled:opacity-50 transition-colors duration-state-change ease-state-change"
             >
               <span className="font-label text-label-sm">{chip}</span>
             </button>
@@ -136,14 +196,16 @@ export default function AiAssistantWidget() {
             type="text"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
+            disabled={isLoading}
             aria-label="Ask AI Campus Assistant"
             placeholder="Ask about assets, labs, or notices..."
-            className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-light-surface-container-low border border-light-outline-variant text-body-sm font-body text-light-on-surface placeholder:text-light-outline focus:outline-none focus:bg-light-surface-container-lowest focus:ring-2 focus:ring-light-primary/30 focus:border-light-primary"
+            className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-light-surface-container-low border border-light-outline-variant text-body-sm font-body text-light-on-surface placeholder:text-light-outline focus:outline-none focus:bg-light-surface-container-lowest focus:ring-2 focus:ring-light-primary/30 focus:border-light-primary disabled:opacity-60"
           />
           <button
             type="submit"
+            disabled={isLoading || !prompt.trim()}
             aria-label="Send query"
-            className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-light-on-primary shadow-sm hover:shadow-md transition-all duration-state-change ease-state-change shrink-0"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-light-on-primary shadow-sm hover:shadow-md disabled:opacity-50 transition-all duration-state-change ease-state-change shrink-0"
           >
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               send

@@ -14,185 +14,6 @@ import DataTable from '../../components/tables/DataTable';
 import DepartmentFormModal from '../../components/modals/DepartmentFormModal';
 import DepartmentDetailsModal from '../../components/modals/DepartmentDetailsModal';
 
-const INITIAL_DEPARTMENTS = [
-  {
-    id: 'DEPT-01',
-    name: 'Computer Science & Engineering',
-    code: 'CSE',
-    icon: 'computer',
-    hod: 'Dr. Ananya Kulkarni',
-    hodContact: 'ananya.kulkarni@smartcampus.edu · Block A-204',
-    faculty: 28,
-    students: 210,
-    assets: 145,
-    status: 'Active',
-    description:
-      'Core computing department overseeing AI, Systems, and Software Engineering labs with high-density workstation inventory.',
-    assetSummary: [
-      { label: 'Workstations & Laptops', count: 92 },
-      { label: 'Servers & Networking', count: 24 },
-      { label: 'Smart Displays & Projectors', count: 29 },
-    ],
-    facultyList: ['Dr. Ananya Kulkarni (HOD)', 'Prof. Rohan Joshi (AI Lab)', 'Dr. Sneha Rao (Systems)'],
-    activity: [
-      '15 Dell OptiPlex workstations assigned to Lab 302 — Today, 10:15 AM',
-      'Digital Notice "TechFest 2026 Hackathon" published — Yesterday',
-    ],
-  },
-  {
-    id: 'DEPT-02',
-    name: 'Information Technology',
-    code: 'IT',
-    icon: 'dns',
-    hod: 'Prof. Vikram Nair',
-    hodContact: 'vikram.nair@smartcampus.edu · Block B-102',
-    faculty: 18,
-    students: 140,
-    assets: 88,
-    status: 'Active',
-    description:
-      'Focuses on cloud infrastructure, cybersecurity, and enterprise web systems across 4 dedicated computer labs.',
-    assetSummary: [
-      { label: 'Desktops & Laptops', count: 64 },
-      { label: 'Cisco Routers & Switches', count: 16 },
-      { label: 'Smart Notice Boards', count: 8 },
-    ],
-    facultyList: ['Prof. Vikram Nair (HOD)', 'Prof. Aditi Menon (Cloud)', 'Prof. Karan Malhotra (Security)'],
-    activity: [
-      'Quarterly QR asset audit completed (100% verified) — 2 days ago',
-      'Maintenance ticket #MNT-409 resolved for Lab 104 — 4 days ago',
-    ],
-  },
-  {
-    id: 'DEPT-03',
-    name: 'Electronics & Communication',
-    code: 'ECE',
-    icon: 'memory',
-    hod: 'Dr. Meera Iyer',
-    hodContact: 'meera.iyer@smartcampus.edu · Block C-301',
-    faculty: 24,
-    students: 125,
-    assets: 92,
-    status: 'Active',
-    description:
-      'Embedded systems, VLSI design, and signal processing laboratories equipped with precision test instrumentation.',
-    assetSummary: [
-      { label: 'Oscilloscopes & Signal Gens', count: 48 },
-      { label: 'VLSI Workstations', count: 30 },
-      { label: 'Display & Lab Projectors', count: 14 },
-    ],
-    facultyList: ['Dr. Meera Iyer (HOD)', 'Rajesh Verma (Sr. Lab Staff)', 'Prof. Deepak Sen (VLSI)'],
-    activity: [
-      '2 Digital Storage Oscilloscopes scheduled for calibration — Today, 09:00 AM',
-      'New FPGA kits registered in Asset Inventory — 3 days ago',
-    ],
-  },
-  {
-    id: 'DEPT-04',
-    name: 'Mechanical Engineering',
-    code: 'ME',
-    icon: 'precision_manufacturing',
-    hod: 'Prof. Sanjay Patil',
-    hodContact: 'sanjay.patil@smartcampus.edu · Workshop Block W-101',
-    faculty: 20,
-    students: 95,
-    assets: 56,
-    status: 'Active',
-    description:
-      'CAD/CAM, thermal engineering, and robotics workshops managing heavy machinery and simulation terminals.',
-    assetSummary: [
-      { label: 'CNC & Workshop Machines', count: 22 },
-      { label: 'CAD Workstations', count: 26 },
-      { label: 'Safety & Display Units', count: 8 },
-    ],
-    facultyList: ['Prof. Sanjay Patil (HOD)', 'Prof. Vivek Kulkarni (CAD)', 'Prof. Nitin Sawant (Robotics)'],
-    activity: [
-      'CNC Lathe #ME-042 preventive maintenance logged — Yesterday',
-      'Workshop safety notice pushed to Block W screens — 5 days ago',
-    ],
-  },
-  {
-    id: 'DEPT-05',
-    name: 'Civil Engineering',
-    code: 'CE',
-    icon: 'architecture',
-    hod: 'Dr. Kavita Deshmukh',
-    hodContact: 'kavita.deshmukh@smartcampus.edu · Block D-105',
-    faculty: 16,
-    students: 75,
-    assets: 41,
-    status: 'Active',
-    description:
-      'Structural testing, surveying, and environmental engineering labs supporting undergraduate and research projects.',
-    assetSummary: [
-      { label: 'Surveying Total Stations', count: 18 },
-      { label: 'Material Testing Rigs', count: 15 },
-      { label: 'Classroom Projectors', count: 8 },
-    ],
-    facultyList: ['Dr. Kavita Deshmukh (HOD)', 'Prof. Amitabh Roy (Structures)', 'Prof. Neha Gupta (Survey)'],
-    activity: [
-      'Total Station #CE-019 checked out for field survey — Today, 08:30 AM',
-      'Semester lab schedule notice updated — 6 days ago',
-    ],
-  },
-  {
-    id: 'DEPT-06',
-    name: 'Electrical Engineering',
-    code: 'EE',
-    icon: 'bolt',
-    hod: 'Prof. Rajesh Verma',
-    hodContact: 'rajesh.verma@smartcampus.edu · Block E-202',
-    faculty: 14,
-    students: 55,
-    assets: 28,
-    status: 'Inactive',
-    description:
-      'Power systems and high-voltage machines department currently undergoing laboratory renovation and equipment upgrade.',
-    assetSummary: [
-      { label: 'Power Analyzers', count: 12 },
-      { label: 'Control Panel Trainers', count: 11 },
-      { label: 'Lecture Hall Displays', count: 5 },
-    ],
-    facultyList: ['Prof. Rajesh Verma (HOD)', 'Prof. Suresh Nair (Power)'],
-    activity: [
-      'Department marked Inactive during Block E lab upgrade — 1 week ago',
-      '11 trainer kits temporarily moved to Central Store — 2 weeks ago',
-    ],
-  },
-  {
-    id: 'DEPT-07',
-    name: 'Artificial Intelligence & Data Science',
-    code: 'AIDS',
-    icon: 'psychology',
-    hod: 'Dr. Ananya Kulkarni',
-    hodContact: 'ananya.kulkarni@smartcampus.edu · Block A-305',
-    faculty: 12,
-    students: 90,
-    assets: 64,
-    status: 'Active',
-    description: 'Dedicated GPU compute cluster and deep learning research laboratories.',
-    assetSummary: [{ label: 'GPU Workstations', count: 48 }, { label: 'Smart Displays', count: 16 }],
-    facultyList: ['Dr. Ananya Kulkarni (HOD)', 'Prof. Arjun Rao (ML)'],
-    activity: ['DGX node firmware updated — 3 days ago'],
-  },
-  {
-    id: 'DEPT-08',
-    name: 'Central Library & Media Center',
-    code: 'LIB',
-    icon: 'menu_book',
-    hod: 'Dr. Meera Iyer',
-    hodContact: 'meera.iyer@smartcampus.edu · Knowledge Block',
-    faculty: 6,
-    students: 0,
-    assets: 38,
-    status: 'Active',
-    description: 'Digital kiosk terminals, RFID scanners, and campus quiet-study display infrastructure.',
-    assetSummary: [{ label: 'Kiosk Terminals', count: 24 }, { label: 'RFID & Barcode Scanners', count: 14 }],
-    facultyList: ['Dr. Meera Iyer (Lead)', 'S. Deshpande (Chief Librarian)'],
-    activity: ['4 self-checkout kiosks calibrated — 5 days ago'],
-  },
-];
-
 const PAGE_SIZE = 6;
 
 /**
@@ -202,11 +23,37 @@ export default function DepartmentsManagement() {
   const {
     globalSearch,
     departments,
+    users,
+    assets,
     createDepartment,
     updateDepartment,
     deleteDepartment,
   } = useAppState();
   const toast = useToast();
+
+  const enrichedDepartments = useMemo(() => {
+    return departments.map((dept) => {
+      const matchesDept = (item) =>
+        item?.dept === dept.code ||
+        item?.department === dept._id ||
+        item?.department?._id === dept._id ||
+        item?.department?.code === dept.code;
+
+      const deptUsers = users.filter(matchesDept);
+      const facultyCount = deptUsers.filter(
+        (u) => u.role === 'Faculty' || u.role === 'Department Admin'
+      ).length;
+      const studentCount = deptUsers.filter((u) => u.role === 'Student').length;
+      const assetCount = assets.filter(matchesDept).length;
+
+      return {
+        ...dept,
+        faculty: facultyCount,
+        students: studentCount,
+        assets: assetCount,
+      };
+    });
+  }, [departments, users, assets]);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -222,12 +69,12 @@ export default function DepartmentsManagement() {
   const isFiltered = Boolean(effectiveQuery || statusFilter !== 'all' || hodFilter !== 'all');
 
   const hodOptions = useMemo(
-    () => Array.from(new Set(departments.map((d) => d.hod))).sort(),
-    [departments]
+    () => Array.from(new Set(enrichedDepartments.map((d) => d.hod))).sort(),
+    [enrichedDepartments]
   );
 
   const filteredDepartments = useMemo(() => {
-    return departments.filter((d) => {
+    return enrichedDepartments.filter((d) => {
       const matchesQuery =
         !effectiveQuery ||
         d.name.toLowerCase().includes(effectiveQuery) ||
@@ -236,7 +83,7 @@ export default function DepartmentsManagement() {
       const matchesHod = hodFilter === 'all' || d.hod === hodFilter;
       return matchesQuery && matchesStatus && matchesHod;
     });
-  }, [departments, effectiveQuery, statusFilter, hodFilter]);
+  }, [enrichedDepartments, effectiveQuery, statusFilter, hodFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredDepartments.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -246,17 +93,17 @@ export default function DepartmentsManagement() {
   }, [filteredDepartments, safePage]);
 
   const kpis = useMemo(() => {
-    const totalDepts = departments.length;
-    const totalFaculty = departments.reduce((acc, d) => acc + (Number(d.faculty) || 0), 0) || 120;
-    const totalStudents = departments.reduce((acc, d) => acc + (Number(d.students) || 0), 0) || 700;
-    const totalAssets = departments.reduce((acc, d) => acc + (Number(d.assets) || 0), 0) || 450;
+    const totalDepts = enrichedDepartments.length;
+    const totalFaculty = enrichedDepartments.reduce((acc, d) => acc + (Number(d.faculty) || 0), 0);
+    const totalStudents = enrichedDepartments.reduce((acc, d) => acc + (Number(d.students) || 0), 0);
+    const totalAssets = enrichedDepartments.reduce((acc, d) => acc + (Number(d.assets) || 0), 0);
     return {
       totalDepts,
       totalFaculty,
       totalStudents,
       totalAssets,
     };
-  }, [departments]);
+  }, [enrichedDepartments]);
 
   const clearFilters = () => {
     setSearch('');

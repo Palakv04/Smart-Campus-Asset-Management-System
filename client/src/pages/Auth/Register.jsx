@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAppState } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
+import campusBanner from '../../assets/campus-banner.jpg';
 
 const PASSWORD_CHECKS = [
   { label: 'At least 8 characters', test: (p) => p.length >= 8 },
@@ -73,7 +74,7 @@ export default function Register() {
         phone: form.phone.trim(),
         password: form.password,
       });
-      toast.success('Account created! Welcome to Smart Campus.');
+      toast.success('Account created! Welcome to SRIT Smart Campus.');
       navigate('/', { replace: true });
     } catch (err) {
       const apiErrors = err.response?.data?.errors;
@@ -92,9 +93,15 @@ export default function Register() {
     <div className="min-h-screen campus-grid-bg flex flex-col lg:flex-row">
       {/* Left Brand Panel */}
       <aside className="lg:w-5/12 bg-sidebar text-on-sidebar p-8 sm:p-12 flex flex-col justify-between relative overflow-hidden">
+        <img
+          src={campusBanner}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
+        />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-br from-blue-600/20 via-indigo-600/10 to-transparent pointer-events-none"
+          className="absolute inset-0 bg-gradient-to-br from-slate-950/90 via-blue-950/75 to-indigo-950/85 pointer-events-none"
         />
 
         <div className="relative z-10 flex items-center gap-3">
@@ -104,9 +111,9 @@ export default function Register() {
             </span>
           </div>
           <div>
-            <p className="font-headline text-headline-sm text-white leading-tight">Smart Campus</p>
+            <p className="font-headline text-headline-sm text-white leading-tight">SRIT Jabalpur</p>
             <p className="font-label text-label-sm text-sidebar-muted">
-              Student &amp; Campus Onboarding
+              Shri Ram Institute of Technology
             </p>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { AssetHistory } from '../models/AssetHistory.js';
 import { Notification } from '../models/Notification.js';
+import { emitToUser, emitToDepartment } from '../utils/socketEmitter.js';
 
 export async function recordAssetHistory(
   {
@@ -65,9 +66,25 @@ export async function dispatchNotification(
     relatedRoute,
   };
 
+  let created;
   if (session) {
-    const [created] = await Notification.create([doc], { session });
-    return created;
+    const [docCreated] = await Notification.create([doc], { session });
+    created = docCreated;
+  } else {
+    created = await Notification.create(doc);
   }
-  return Notification.create(doc);
+
+  // Real-time notification delivery via Socket.IO
+  try {
+    if (recipientUser) {
+      emitToUser(recipientUser, 'notification:new', created);
+    }
+    if (recipientDepartment) {
+      emitToDepartment(recipientDepartment, 'notification:new', created);
+    }
+  } catch {
+    // Socket emission errors must never fail business logic
+  }
+
+  return created;
 }
